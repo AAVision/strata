@@ -150,6 +150,12 @@ The row's raw values live only in memory for the duration of the request and are
 
 ## 8. Front-end architecture (Phase 3+)
 
+Status: the desktop shell (connections by URL or fields, safety report, schema explorer, offline SQL guard) was built ahead of Phase 2 at the maintainer's request. The Dig Site canvas waits for the era engine.
+
+- `apps/desktop/src-tauri` is a **separate Cargo workspace**, so engine builds (`cargo test --workspace` at the root) never need WebKitGTK or other webview libraries.
+- Database URLs are parsed in Rust (`pg_connector::url`). The UI receives only a redacted preview. The `options=` URL parameter is rejected because it could override `default_transaction_read_only`.
+- Commands (`src-tauri/src/commands.rs`): `app_info`, `preview_url`, `list_connections`, `save_connection`, `delete_connection`, `connect`, `disconnect`, `run_doctor`, `discover_schema`, `check_sql`. None returns passwords or row values.
+
 - Tauri 2 with a minimal capability set: no `shell`, no broad `fs`, no `http` plugin. Strict CSP, no remote fonts or scripts, updater disabled.
 - React + TS + Vite + Tailwind + shadcn/ui. XYFlow only in the Séance view.
 - The Dig Site is a custom Canvas2D renderer with d3-scale for axes. We start with plain Canvas2D, because on WebKitGTK it is the most predictable path. PixiJS (WebGL) gets adopted only if a Phase 3 benchmark shows Canvas2D missing the 16 ms frame budget on the reference dataset (ADR-0009).

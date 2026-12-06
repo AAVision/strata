@@ -2,7 +2,7 @@
 
 This guide is for **you, the maintainer**. It covers the manual tests against a real PostgreSQL database and real AWS CloudWatch. It is updated at the end of every phase. A section marked *(planned)* describes commands that don't exist yet. Their exact names may change, and the phase report will say so.
 
-**Current status: Phase 1.** Sections 3 and 4.1–4.3 work now. Sections marked *(planned)* do not exist yet.
+**Current status: Phase 1 + desktop shell.** Sections 3, 4.1–4.3 and 6 work now. Sections marked *(planned)* do not exist yet.
 
 ---
 
@@ -113,7 +113,9 @@ If any fail, send me the full output.
 cargo build --release -p stratadb-cli
 alias stratadb=./target/release/stratadb
 
-# Save a connection. You'll be asked for the password (type: stratadb_ro);
+# Save a connection from a URL (a password in the URL goes to the Keychain; the URL is not stored):
+#   STRATADB_URL='postgres://stratadb_ro:stratadb_ro@localhost:54329/stratadb_fixture?sslmode=disable' stratadb conn add fixture
+# Or with fields. You'll be asked for the password (type: stratadb_ro);
 # it goes to the macOS Keychain, never to a file. macOS may ask you to allow access.
 stratadb conn add fixture --host localhost --port 54329 --db stratadb_fixture --user stratadb_ro --sslmode disable
 stratadb conn list
@@ -264,16 +266,49 @@ FilterLogEvents and Describe* calls are cheap. Logs Insights charges per GB scan
 
 ---
 
-## 6. Desktop app *(planned, Phase 3+)*
+## 6. Desktop app
+
+### 6.1 Run it
 
 ```bash
 cd apps/desktop
-npm ci
-npm run tauri dev          # development run
-npm run tauri build        # local unsigned build (Phase 7)
+npm ci                      # first time only
+npm run tauri dev           # opens the StrataDB window (first build takes a few minutes)
 ```
 
----
+The desktop app and the CLI share one local store and the same keychain entries, so connections saved in one show up in the other.
+
+### 6.2 Connect by URL
+
+1. Click **New connection** and keep the **Database URL** tab.
+2. Paste the fixture URL:
+   `postgres://stratadb_ro:stratadb_ro@localhost:54329/stratadb_fixture?sslmode=disable`
+3. A preview appears under the box: host, database, user, sslmode, and "password: in URL". The password itself is never displayed.
+4. Click **Connect** for a one-off session (nothing saved), or tick **Save this connection**, give it a name, and click **Save & connect**. With "Remember password" ticked, the password goes to the macOS Keychain (macOS may ask for permission); the URL itself is never stored.
+
+Things that should be refused, with a clear message:
+- `postgres://u@localhost/d?options=-c%20default_transaction_read_only%3Doff` (the `options` parameter is not allowed);
+- `mysql://u@localhost/d` (wrong scheme);
+- `postgres://localhost/d` (no user).
+
+The **Fields** tab does the same with separate host, port, database, user and sslmode inputs.
+
+### 6.3 What to check in a session
+
+- **Safety tab:** five layers, all `ON` for `stratadb_ro`. Connect as `stratadb_gen` (the fixture owner) to see layer 1 turn `WARN`.
+- **Schema tab:** 7 `shop.*` tables, with the filter (`/` to focus, ↑/↓ to move). `shop.order_items` shows its foreign key with dashed `not valid` and `no index` badges.
+- **Dig Site tab:** an empty state. It stays empty until era detection (Phase 2) exists, because the UI never draws invented strata.
+- **SQL guard tab:** type statements and see them accepted or rejected, offline.
+- **Sidebar:** saved connections (key icon = password in keychain); delete asks for confirmation. Theme toggle at the bottom (system → light → dark).
+- **Disconnect** closes the session's connection pool.
+
+### 6.4 Frontend checks (no database needed)
+
+```bash
+cd apps/desktop
+npm run typecheck && npm run lint && npm test && npm run build
+cd src-tauri && cargo test
+```
 
 ## 7. Reporting results back to me
 

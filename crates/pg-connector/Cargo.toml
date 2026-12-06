@@ -12,6 +12,7 @@ stratadb-core.workspace = true
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "json", "tls-rustls-ring-native-roots"] }
 sqlparser = { version = "0.64", features = ["visitor"] }
 secrecy = "0.10"
+url = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

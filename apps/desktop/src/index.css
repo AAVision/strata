@@ -1,0 +1,102 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Warm "field notebook" palette; strata accents in ochre. */
+:root {
+  color-scheme: light;
+  --background: #f6f4ef;
+  --foreground: #1d1b18;
+  --card: #fffdf9;
+  --muted: #ebe7df;
+  --muted-foreground: #6a6358;
+  --border: #dcd5c8;
+  --primary: #2b2722;
+  --primary-foreground: #fbf9f5;
+  --accent: #b5741a;
+  --ok: #2f7d55;
+  --warn: #b5741a;
+  --bad: #b83232;
+  --observed: #2c6aa8;
+  --inferred: #7a5bb5;
+  --ring: #b5741a;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #11100f;
+  --foreground: #ebe6dd;
+  --card: #191816;
+  --muted: #23211e;
+  --muted-foreground: #9b9387;
+  --border: #2e2b27;
+  --primary: #ebe6dd;
+  --primary-foreground: #151412;
+  --accent: #d79b3a;
+  --ok: #4bb37d;
+  --warn: #d79b3a;
+  --bad: #e06464;
+  --observed: #6aa8e6;
+  --inferred: #ad8ee8;
+  --ring: #d79b3a;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-observed: var(--observed);
+  --color-inferred: var(--inferred);
+  --color-ring: var(--ring);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-background text-foreground font-sans antialiased;
+  font-size: 13px;
+  overflow: hidden;
+}
+
+input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+
+/* Native <select> styling differs per webview (WebKitGTK ignores color-scheme). Draw our own. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23998f82' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 28px;
+}
+
+select option {
+  background: var(--card);
+  color: var(--foreground);
+}
+
+*:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}

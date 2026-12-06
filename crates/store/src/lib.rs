@@ -10,6 +10,7 @@
 mod error;
 mod migrations;
 pub mod repo;
+pub mod secrets;
 mod writer;
 
 use std::path::{Path, PathBuf};
@@ -67,6 +68,13 @@ fn configure_writer(conn: &Connection) -> Result<(), StoreError> {
         "PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;",
     )?;
     Ok(())
+}
+
+/// Default store location, shared by the CLI and the desktop app.
+/// macOS: `~/Library/Application Support/org.StrataDB.StrataDB/workspace.db`.
+pub fn default_path() -> Option<PathBuf> {
+    directories::ProjectDirs::from("org", "StrataDB", "StrataDB")
+        .map(|d| d.data_dir().join("workspace.db"))
 }
 
 impl Store {

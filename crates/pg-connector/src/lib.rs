@@ -16,11 +16,13 @@ pub mod explain;
 pub mod guard;
 pub mod query;
 pub mod session;
+pub mod url;
 
 pub use config::{ConnectionConfig, SessionLimits, SslMode};
 pub use error::ConnectorError;
 pub use query::{Bind, GuardedQuery};
 pub use session::{ReadOnlyPool, ReadOnlyTxn};
+pub use url::{ParsedUrl, UrlPreview, parse_postgres_url};
 
 pub use sqlx::Row;
 pub use sqlx::postgres::{PgConnectOptions, PgRow};

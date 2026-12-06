@@ -69,17 +69,22 @@ enum Command {
 
 #[derive(Debug, Subcommand)]
 enum ConnCommand {
-    /// Add or update a connection. Prompts for the password.
+    /// Add or update a connection, from --url or from --host/--db/--user.
+    /// A password inside the URL goes to the OS keychain; the URL itself is never stored.
     Add {
         name: String,
-        #[arg(long)]
-        host: String,
+        /// postgres://user[:password]@host[:port]/db[?sslmode=...]. Prefer the STRATADB_URL
+        /// environment variable over the flag if the URL contains a password (shell history).
+        #[arg(long, env = "STRATADB_URL", conflicts_with_all = ["host", "db", "user"])]
+        url: Option<String>,
+        #[arg(long, required_unless_present = "url")]
+        host: Option<String>,
         #[arg(long, default_value_t = 5432)]
         port: u16,
-        #[arg(long)]
-        db: String,
-        #[arg(long)]
-        user: String,
+        #[arg(long, required_unless_present = "url")]
+        db: Option<String>,
+        #[arg(long, required_unless_present = "url")]
+        user: Option<String>,
         #[arg(long, default_value = "prefer")]
         sslmode: String,
         #[arg(long)]
@@ -113,11 +118,9 @@ fn init_tracing(verbosity: u8) {
 }
 
 fn default_store_path() -> Result<PathBuf, commands::CliError> {
-    directories::ProjectDirs::from("org", "StrataDB", "StrataDB")
-        .map(|d| d.data_dir().join("workspace.db"))
-        .ok_or_else(|| {
-            commands::CliError::Usage("cannot determine app-data dir; pass --store".into())
-        })
+    stratadb_store::default_path().ok_or_else(|| {
+        commands::CliError::Usage("cannot determine app-data dir; pass --store".into())
+    })
 }
 
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
@@ -145,6 +148,7 @@ async fn main() -> ExitCode {
                 match c {
                     ConnCommand::Add {
                         name,
+                        url,
                         host,
                         port,
                         db,
@@ -152,19 +156,22 @@ async fn main() -> ExitCode {
                         sslmode,
                         ssl_root_cert,
                         no_password,
-                    } => commands::conn_add(
-                        &store,
-                        commands::NewConn {
-                            name,
-                            host,
-                            port,
-                            db,
-                            user,
-                            sslmode,
-                            ssl_root_cert,
-                        },
-                        !no_password,
-                    ),
+                    } => match url {
+                        Some(u) => commands::conn_add_url(&store, &name, &u, !no_password),
+                        None => commands::conn_add(
+                            &store,
+                            commands::NewConn {
+                                name,
+                                host: host.unwrap_or_default(),
+                                port,
+                                db: db.unwrap_or_default(),
+                                user: user.unwrap_or_default(),
+                                sslmode,
+                                ssl_root_cert,
+                            },
+                            !no_password,
+                        ),
+                    },
                     ConnCommand::List { json } => commands::conn_list(&store, json),
                     ConnCommand::Remove { name } => commands::conn_remove(&store, &name),
                 }

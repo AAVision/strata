@@ -1,4 +1,4 @@
-# StrataDB (working name)
+# StrataDB
 
 A local-first, read-only desktop tool and CLI for investigating a messy PostgreSQL database and reconstructing how it got that way, using evidence from the database itself and optional log, trace and observability sources.
 
@@ -9,14 +9,16 @@ Every output is labelled **OBSERVED** or **INFERRED**, with a confidence and its
 
 ## Status
 
-**Phase 1 (foundation).** The CLI can save connections, report which read-only safety layers are active (`stratadb doctor`), and discover a database's schema (`stratadb schema`). Era detection and the desktop app come in later phases.
+**Phase 1 (foundation) + desktop shell.** The CLI and the desktop app can connect to any PostgreSQL by URL or by fields, report which read-only safety layers are active, and explore the schema. Era detection (the Dig Site's data) is Phase 2.
 
-Built and unit-tested on Linux x86_64 only. Not yet built on macOS or Windows, and not yet run against a real PostgreSQL by the developer; see [TESTING.md](TESTING.md) for the manual checks. Details: [Phase 1 report](docs/phase-reports/phase-1.md).
+Built and unit-tested on Linux x86_64 only (the desktop app was launched there under WebKitGTK). Not yet built on macOS or Windows, and not yet run against a real PostgreSQL by the developer; see [TESTING.md](TESTING.md) for the manual checks. Details: [Phase 1 report](docs/phase-reports/phase-1.md), [desktop shell report](docs/phase-reports/desktop-shell.md).
 
 ```bash
-cargo build --release -p stratadb-cli
-./target/release/stratadb --help
+cargo build --release -p stratadb-cli && ./target/release/stratadb --help    # CLI
+cd apps/desktop && npm ci && npm run tauri dev                               # desktop app
 ```
+
+![Connect by URL](docs/screenshots/connect-url-preview.png)
 
 ## Testing
 

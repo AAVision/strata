@@ -2461,8 +2461,6 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "clap",
- "directories",
- "keyring",
  "rpassword",
  "secrecy",
  "serde_json",
@@ -2515,6 +2513,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "url",
 ]
 
 [[package]]
@@ -2536,6 +2535,8 @@ name = "stratadb-store"
 version = "0.1.0"
 dependencies = [
  "criterion",
+ "directories",
+ "keyring",
  "rusqlite",
  "serde",
  "serde_json",

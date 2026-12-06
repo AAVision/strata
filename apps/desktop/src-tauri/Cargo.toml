@@ -1,0 +1,40 @@
+[package]
+name = "stratadb-desktop"
+description = "StrataDB desktop app (Tauri 2)."
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# Separate workspace: building the desktop app needs platform webview libraries
+# (WebKitGTK on Linux), which the engine crates must not require.
+[workspace]
+
+[lib]
+name = "stratadb_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+stratadb-core = { path = "../../../crates/core" }
+stratadb-pg-connector = { path = "../../../crates/pg-connector" }
+stratadb-store = { path = "../../../crates/store" }
+stratadb-profiler = { path = "../../../crates/profiler" }
+tauri = { version = "2", features = [] }
+tokio = { version = "1", features = ["sync"] }
+keyring = "4"
+secrecy = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+blake3 = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+debug = "line-tables-only"

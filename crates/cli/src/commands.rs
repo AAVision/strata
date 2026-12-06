@@ -53,7 +53,47 @@ fn new_id(name: &str) -> String {
     blake3::hash(seed.as_bytes()).to_hex()[..16].to_string()
 }
 
+/// Add a connection from a URL. The URL's password (if any) goes to the keychain.
+pub fn conn_add_url(
+    store: &Store,
+    name: &str,
+    url: &str,
+    ask_password: bool,
+) -> Result<ExitCode, CliError> {
+    let parsed = stratadb_pg_connector::parse_postgres_url(url)?;
+    let c = NewConn {
+        name: name.to_owned(),
+        host: parsed.config.host,
+        port: parsed.config.port,
+        db: parsed.config.dbname,
+        user: parsed.config.user,
+        sslmode: parsed.config.sslmode.as_str().to_owned(),
+        ssl_root_cert: parsed.config.ssl_root_cert,
+    };
+    match parsed.password {
+        Some(pw) => save_with_password(store, c, Some(pw)),
+        None => conn_add(store, c, ask_password),
+    }
+}
+
 pub fn conn_add(store: &Store, c: NewConn, ask_password: bool) -> Result<ExitCode, CliError> {
+    let pw = if ask_password {
+        let label = format!(
+            "Password for {}@{}:{} (stored in the OS keychain): ",
+            c.user, c.host, c.port
+        );
+        credentials::prompt(&label).map_err(CliError::Usage)?
+    } else {
+        None
+    };
+    save_with_password(store, c, pw)
+}
+
+fn save_with_password(
+    store: &Store,
+    c: NewConn,
+    password: Option<SecretString>,
+) -> Result<ExitCode, CliError> {
     c.sslmode.parse::<SslMode>()?;
     let existing = {
         let name = c.name.clone();
@@ -69,20 +109,14 @@ pub fn conn_add(store: &Store, c: NewConn, ask_password: bool) -> Result<ExitCod
         .unwrap_or_else(repo::now_unix);
 
     let mut keyring_ref = None;
-    if ask_password {
-        let label = format!(
-            "Password for {}@{}:{} (stored in the OS keychain): ",
-            c.user, c.host, c.port
-        );
-        if let Some(pw) = credentials::prompt(&label).map_err(CliError::Usage)? {
-            if credentials::store(&id, pw.expose_secret()).map_err(CliError::Usage)? {
-                keyring_ref = Some(id.clone());
-            } else {
-                eprintln!(
-                    "warning: no OS keychain available; the password was NOT saved. \
-                     You will be prompted each time (or set PGPASSWORD / use ~/.pgpass)."
-                );
-            }
+    if let Some(pw) = password {
+        if stratadb_store::secrets::store(&id, pw.expose_secret()) {
+            keyring_ref = Some(id.clone());
+        } else {
+            eprintln!(
+                "warning: no OS keychain available; the password was NOT saved. \
+                 You will be prompted each time (or set PGPASSWORD / use ~/.pgpass)."
+            );
         }
     }
 
@@ -142,7 +176,7 @@ pub fn conn_remove(store: &Store, name: &str) -> Result<ExitCode, CliError> {
         return Err(CliError::Usage(format!("no connection named '{name}'")));
     };
     if let Some(r) = &rec.keyring_ref {
-        credentials::delete(r);
+        stratadb_store::secrets::delete(r);
     }
     let n = name.to_owned();
     store.write(move |c| repo::delete_connection(c, &n))?;
@@ -172,7 +206,7 @@ async fn open_pool(
         ssl_root_cert: rec.ssl_root_cert.clone(),
     };
     let password: Option<SecretString> = match &rec.keyring_ref {
-        Some(r) => credentials::load(r),
+        Some(r) => stratadb_store::secrets::load(r).map(SecretString::from),
         None if std::env::var_os("PGPASSWORD").is_some() => None, // SQLx reads it
         None => credentials::prompt(&format!(
             "Password for {}@{} (empty = use ~/.pgpass): ",
