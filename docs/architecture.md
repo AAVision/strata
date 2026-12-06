@@ -49,9 +49,9 @@ Crates are created only when their phase starts. Arrows point from a crate to wh
 | Crate | Phase | Depends on | Responsibility |
 |---|---|---|---|
 | `core` | 1 | – | IDs, `Claim`, `Evidence`, `Confidence`, `Status`, error types, redaction primitives, memory-budget types |
-| `pg-connector` | 1 | core | Read-only connection pool, session hardening, SQL guard, EXPLAIN cost guard, schema discovery queries |
+| `pg-connector` | 1 | core | Read-only connection pool, session hardening, SQL guard, EXPLAIN cost guard, safety report (`doctor`) |
 | `store` | 1 | core | Local SQLite (WAL), migrations, single-writer actor, typed repositories |
-| `profiler` | 1 (schema) / 2 (signatures) | core, pg-connector, store | Schema discovery, axis selection, windowing, column signatures, sketches |
+| `profiler` | 1 (schema) / 2 (signatures) | core, pg-connector | Schema discovery, axis selection, windowing, column signatures, sketches |
 | `eras` | 2 | core, profiler, store | Change-point detection, boundary refinement, cross-table faults, ground-truth evaluation |
 | `report` (module of `cli` at first) | 2 | core, store | JSON and self-contained HTML reports |
 | `seance` | 4 | core, pg-connector, store, eras | Row biography: FK graph, xmin analysis, transaction mates, partial-write suspicion |
@@ -66,6 +66,8 @@ Crates are created only when their phase starts. Arrows point from a crate to wh
 | `apps/desktop/src-tauri` | 3 | everything enabled | Tauri commands that call the engine |
 
 **Proposed structural change:** a `correlate` crate that is not in the brief's tree. Correlation depends on both `seance` and the evidence crates. Putting it inside either one would create a dependency cycle or bloat that crate. It is created only in Phase 5e.
+
+Package names carry a `stratadb-` prefix (`crates/core` is the package `stratadb-core`), because a crate named `core` would shadow Rust's own `core`. The fixture generator is the package `stratadb-fixtures` in `fixtures/generator`, and the benchmark harness is `stratadb-bench` in `benches/harness`.
 
 Rules:
 - Every crate has `#![forbid(unsafe_code)]`. Dependencies may contain `unsafe` (std, tokio, rusqlite's bundled SQLite and others do). That is unavoidable and is covered by `cargo deny` and `cargo audit`, not by Miri.

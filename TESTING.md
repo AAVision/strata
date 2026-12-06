@@ -2,7 +2,7 @@
 
 This guide is for **you, the maintainer**. It covers the manual tests against a real PostgreSQL database and real AWS CloudWatch. It is updated at the end of every phase. A section marked *(planned)* describes commands that don't exist yet. Their exact names may change, and the phase report will say so.
 
-**Current status: Phase 0. There is no code yet, so nothing below can be run today.**
+**Current status: Phase 1.** Sections 3 and 4.1–4.3 work now. Sections marked *(planned)* do not exist yet.
 
 ---
 
@@ -57,55 +57,103 @@ Expected: all four succeed. `cargo test` prints a summary with N passed and M ig
 
 ---
 
-## 4. PostgreSQL testing *(planned, from Phase 1)*
+## 4. PostgreSQL testing
 
 ### 4.1 Synthetic fixture database (recommended first)
 
 ```bash
-# Start a throwaway Postgres on localhost:54329 (data in a docker volume)
+# Start a throwaway PostgreSQL 16 on 127.0.0.1:54329 (data in a docker volume)
 docker compose -f fixtures/docker-compose.yml up -d
 
-# Generate the small dataset (~100k rows) with known injected defects.
-# The generator refuses to run unless the host is localhost AND the database name starts with "stratadb_fixture".
+# Load the XS dataset (~240k rows, 7 tables in schema "shop", 11 injected defects).
+# The generator refuses to run unless the host is local AND the database name starts with "stratadb_fixture".
 cargo run -p stratadb-fixtures --release -- \
   --url postgres://stratadb_gen:stratadb_gen@localhost:54329/stratadb_fixture \
-  --size xs --seed 42 --ground-truth fixtures/out/ground_truth.json
+  --size xs --seed 42
 ```
 
-Sizes: `xs` (~100 MB, minutes) and `s` (~3 GB, longer). **Don't** generate `m` or `l` unless you decide to: `l` needs ~250 GB of disk.
+Expected: one line per table with its row count, then `ground truth: fixtures/out/ground_truth.json (11 defects, 238269 rows total)`. Seed 42 always gives the same data.
+
+You can preview the ground truth without touching any database:
+```bash
+cargo run -p stratadb-fixtures --release -- --dry-run --ground-truth /tmp/gt.json
+```
+
+Sizes: `xs` (~240k rows) and `s` (~10M rows, a few GB). **Don't** use `m` unless you decide to.
+
+Optional: all supported versions at once (ports 54314, 54315, 54317, 54318 for PG 14, 15, 17, 18):
+```bash
+docker compose -f fixtures/docker-compose.yml --profile all up -d
+```
 
 To remove everything:
 ```bash
-docker compose -f fixtures/docker-compose.yml down -v
+docker compose -f fixtures/docker-compose.yml --profile all down -v
 ```
 
 ### 4.2 Integration tests against the fixture
 
 ```bash
 export STRATADB_TEST_PG_URL=postgres://stratadb_ro:stratadb_ro@localhost:54329/stratadb_fixture
-cargo test --workspace --all-features -- --ignored
+cargo test --workspace -- --ignored
 ```
 
-What these prove:
-- a write attempt fails with SQLSTATE `25006` even with the internal SQL guard switched off (proves the DB-level read-only layers);
-- `statement_timeout` and `lock_timeout` are set on every session;
-- schema discovery returns the expected tables, FKs and indexes.
+Expected: `5 passed` across `stratadb-pg-connector` (4) and `stratadb-profiler` (1). They prove:
+- `session_is_read_only_with_timeouts`: every transaction is READ ONLY, with statement_timeout 30s, lock_timeout 2s and application_name `stratadb`;
+- `server_rejects_writes_even_without_the_guard`: `CREATE TABLE`, `CREATE TEMP TABLE` and `CREATE SEQUENCE` fail with SQLSTATE `25006` even when the SQL guard is bypassed;
+- `cannot_switch_transaction_to_read_write`: a running transaction can't be switched to read-write;
+- `statement_timeout_is_enforced`: a 2 s `pg_sleep` is cancelled by a 200 ms timeout;
+- `discovers_fixture_schema`: all `shop` tables are found, and the `order_items → orders` FK is reported as NOT VALID.
+
+If any fail, send me the full output.
 
 ### 4.3 Manual checks with the CLI
 
 ```bash
-# Add a connection (the password goes to the macOS Keychain, never to a file)
-cargo run -p stratadb-cli -- conn add fixture --host localhost --port 54329 \
-  --db stratadb_fixture --user stratadb_ro
+cargo build --release -p stratadb-cli
+alias stratadb=./target/release/stratadb
 
-# Safety report: read-only layers, role privileges, replica or primary, PG version
-cargo run -p stratadb-cli -- doctor fixture
+# Save a connection. You'll be asked for the password (type: stratadb_ro);
+# it goes to the macOS Keychain, never to a file. macOS may ask you to allow access.
+stratadb conn add fixture --host localhost --port 54329 --db stratadb_fixture --user stratadb_ro --sslmode disable
+stratadb conn list
 
-# Schema discovery
-cargo run -p stratadb-cli -- schema fixture --json > schema.json
+# Safety report
+stratadb doctor fixture
+stratadb doctor fixture --json
+
+# Schema discovery (saved to the local store unless --no-save)
+stratadb schema fixture
+stratadb schema fixture --json > /tmp/schema.json
+
+# The SQL guard, offline (nothing is sent anywhere)
+stratadb guard "SELECT count(*) FROM shop.orders"
+stratadb guard "SELECT 1; DROP TABLE shop.orders"
+stratadb guard "SELECT pg_terminate_backend(1)"
+
+# Where the local store lives
+stratadb store-path
 ```
 
-`doctor` should show every read-only layer as **ON**. If it shows any **WARN**, read the message before going further.
+What to expect:
+- `doctor`: five layers, all `[ON  ]`, and exit code 0 (`echo $?`). There will be one warning, "Connected to a primary…", because the fixture is not a replica. Any `[WARN]` line gives exit code 3.
+- `schema`: 7 tables under `shop.`. `shop.order_items` shows `1` in the "fk no index" column, which is deliberate.
+- `guard`: the first statement prints `ACCEPTED` (exit 0); the other two print `REJECTED` with a reason (exit 2).
+
+Try `stratadb doctor` with the owner account too, to see the warnings fire:
+```bash
+stratadb conn add fixture-owner --host localhost --port 54329 --db stratadb_fixture --user stratadb_gen --sslmode disable
+stratadb doctor fixture-owner      # expect [WARN] on "1 role privileges" and exit code 3
+```
+Even as the owner, every StrataDB session is still read-only (layers 2–4).
+
+### 4.3a Memory and speed of the local store (no database needed)
+
+```bash
+/usr/bin/time -l cargo run -q -p stratadb-bench --release -- store-insert --rows 200000
+/usr/bin/time -l cargo run -q -p stratadb-bench --release -- store-insert --rows 2000000
+```
+Compare "maximum resident set size" between the two runs; it should stay roughly flat. Paste both outputs to me.
 
 ### 4.4 Phase 2 onward: era detection *(planned)*
 
@@ -128,10 +176,10 @@ cargo run -p stratadb-cli --release -- eval fixture --ground-truth fixtures/out/
    ALTER ROLE stratadb_ro SET default_transaction_read_only = on;
    ALTER ROLE stratadb_ro SET statement_timeout = '30s';
    ```
-3. Run `doctor` first, then `schema`, then a `scan` on **one** table with the default limits.
+3. Run `doctor` first, then `schema`. From Phase 2 on, try a `scan` on **one** table with the default limits.
 4. While it runs you can watch its queries: `SELECT pid, state, query_start, left(query, 80) FROM pg_stat_activity WHERE application_name = 'stratadb';`
 
-### 4.6 Measuring memory and speed yourself *(planned)*
+### 4.6 Measuring scan memory and speed *(planned, Phase 2)*
 
 ```bash
 /usr/bin/time -l cargo run -p stratadb-cli --release -- scan fixture --table public.orders --json > /dev/null

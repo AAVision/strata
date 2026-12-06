@@ -1,0 +1,25 @@
+# Fuzz targets. Requires nightly + cargo-fuzz:
+#   cargo install cargo-fuzz
+#   cargo +nightly fuzz run sql_guard -- -max_total_time=300
+# NOT part of the workspace (cargo-fuzz needs nightly sanitizers).
+[package]
+name = "stratadb-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+stratadb-pg-connector = { path = "../crates/pg-connector" }
+
+[[bin]]
+name = "sql_guard"
+path = "fuzz_targets/sql_guard.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

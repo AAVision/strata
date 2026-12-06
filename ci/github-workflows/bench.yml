@@ -1,0 +1,30 @@
+# NOT YET EXECUTED ON A NATIVE RUNNER.
+# Benchmark regression guard: compares the PR's micro-benchmarks with the base
+# branch on the same runner and fails on > 10% slowdown. Shared CI runners are
+# noisy; treat failures as a prompt to re-measure locally, not as proof.
+name: bench
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Baseline (base branch)
+        run: |
+          git checkout ${{ github.event.pull_request.base.sha }}
+          cargo bench --workspace --bench '*' -- --save-baseline base
+      - name: Candidate (PR)
+        run: |
+          git checkout ${{ github.event.pull_request.head.sha }}
+          cargo bench --workspace --bench '*'
+      - name: Compare
+        run: cargo run -p stratadb-bench --release -- compare --baseline base --threshold-pct 10

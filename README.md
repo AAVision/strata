@@ -9,9 +9,14 @@ Every output is labelled **OBSERVED** or **INFERRED**, with a confidence and its
 
 ## Status
 
-**Phase 0 (architecture and risk): documentation only. No working code yet.**
+**Phase 1 (foundation).** The CLI can save connections, report which read-only safety layers are active (`stratadb doctor`), and discover a database's schema (`stratadb schema`). Era detection and the desktop app come in later phases.
 
-Not yet tested on any OS; nothing has been built or benchmarked.
+Built and unit-tested on Linux x86_64 only. Not yet built on macOS or Windows, and not yet run against a real PostgreSQL by the developer; see [TESTING.md](TESTING.md) for the manual checks. Details: [Phase 1 report](docs/phase-reports/phase-1.md).
+
+```bash
+cargo build --release -p stratadb-cli
+./target/release/stratadb --help
+```
 
 ## Testing
 

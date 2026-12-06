@@ -1,0 +1,24 @@
+[package]
+name = "stratadb-bench"
+description = "Benchmark harness: macro benchmarks, memory reporting and regression comparison."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+stratadb-core.workspace = true
+stratadb-store.workspace = true
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+dhat = { version = "0.3", optional = true }
+
+[features]
+# Heap profiling (peak heap bytes) via dhat. Slower; use for memory reports only.
+dhat-heap = ["dep:dhat"]
+
+[lints]
+workspace = true

@@ -1,0 +1,5 @@
+# Memory must be bounded: unbounded channels are banned (docs/performance.md §2).
+disallowed-methods = [
+    { path = "tokio::sync::mpsc::unbounded_channel", reason = "use a bounded channel for backpressure" },
+    { path = "std::sync::mpsc::channel", reason = "unbounded; use std::sync::mpsc::sync_channel" },
+]

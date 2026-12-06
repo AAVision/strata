@@ -1,0 +1,42 @@
+[workspace]
+exclude = ["fuzz"]
+resolver = "3"
+members = [
+    "crates/core",
+    "crates/pg-connector",
+    "crates/store",
+    "crates/profiler",
+    "crates/cli",
+    "fixtures/generator",
+    "benches/harness",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+# Lowest version the dependency tree allows. Only Rust 1.97 has actually been tested.
+rust-version = "1.87"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+print_stdout = "warn"
+
+[workspace.dependencies]
+stratadb-core = { path = "crates/core" }
+stratadb-pg-connector = { path = "crates/pg-connector" }
+stratadb-store = { path = "crates/store" }
+stratadb-profiler = { path = "crates/profiler" }
+
+[profile.release]
+debug = "line-tables-only"
+
+[profile.bench]
+debug = "line-tables-only"

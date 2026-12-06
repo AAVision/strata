@@ -25,3 +25,10 @@ rustc-ice-*.txt
 
 # Local-only notes (machine specs, personal config). Never commit.
 .local/
+
+# Fixture outputs
+fixtures/out/
+# Local SQLite stores created during manual testing
+*.db
+*.db-wal
+*.db-shm

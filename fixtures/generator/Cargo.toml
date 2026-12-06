@@ -1,0 +1,24 @@
+[package]
+name = "stratadb-fixtures"
+description = "Synthetic messy PostgreSQL database generator with ground truth. Writes ONLY to a local fixture database."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+# Deliberately does NOT depend on stratadb-pg-connector: this is the only code in
+# the repository that writes to a database, and it is kept on a separate path.
+
+[dependencies]
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+clap = { version = "4", features = ["derive", "env"] }
+rand = "0.10"
+rand_chacha = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[lints]
+workspace = true
