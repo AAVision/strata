@@ -1,0 +1,17 @@
+[package]
+name = "stratadb-cw-mock"
+description = "Local mock of the CloudWatch Logs + STS APIs with synthetic, deterministic logs. For testing the viewer without AWS."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+wiremock = "0.6"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
+serde_json = "1"
+clap = { version = "4", features = ["derive"] }
+
+[lints]
+workspace = true

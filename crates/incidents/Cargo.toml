@@ -1,0 +1,19 @@
+[package]
+name = "stratadb-incidents"
+description = "Source-agnostic error fingerprinting, incident grouping, message patterns and histograms."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+stratadb-evidence-sources.workspace = true
+serde = { version = "1", features = ["derive"] }
+regex = "1"
+serde_json = "1"
+
+[dev-dependencies]
+
+[lints]
+workspace = true

@@ -5,6 +5,7 @@
 
 mod commands;
 mod error;
+mod logs;
 mod state;
 
 use tauri::Manager;
@@ -26,6 +27,7 @@ pub fn run() {
                 .ok_or("cannot determine the app-data directory")?;
             let store = stratadb_store::Store::open(&path)?;
             app.manage(state::AppState::new(store));
+            app.manage(logs::LogsState::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -39,6 +41,23 @@ pub fn run() {
             commands::run_doctor,
             commands::discover_schema,
             commands::check_sql,
+            logs::aws_profiles,
+            logs::cw_sources,
+            logs::cw_source_save,
+            logs::cw_source_delete,
+            logs::cw_validate,
+            logs::cw_log_groups,
+            logs::cw_query,
+            logs::cw_cancel,
+            logs::cw_page,
+            logs::cw_event,
+            logs::cw_release,
+            logs::cw_insights_estimate,
+            logs::cw_insights_templates,
+            logs::cw_insights_run,
+            logs::cw_follow_start,
+            logs::cw_follow_poll,
+            logs::cw_follow_stop,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {

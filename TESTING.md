@@ -2,7 +2,7 @@
 
 This guide is for **you, the maintainer**. It covers the manual tests against a real PostgreSQL database and real AWS CloudWatch. It is updated at the end of every phase. A section marked *(planned)* describes commands that don't exist yet. Their exact names may change, and the phase report will say so.
 
-**Current status: Phase 1 + desktop shell.** Sections 3, 4.1–4.3 and 6 work now. Sections marked *(planned)* do not exist yet.
+**Current status: Phase 1 + desktop shell + CloudWatch viewer.** Sections 3, 4.1–4.3, 5 and 6 work now. Sections marked *(planned)* do not exist yet.
 
 ---
 
@@ -191,7 +191,22 @@ cargo run -p stratadb-bench --release -- scan --url "$STRATADB_TEST_PG_URL" --ou
 
 ---
 
-## 5. CloudWatch testing *(planned, Phase 5b)*
+## 5. CloudWatch testing
+
+### 5.0 Try it first without AWS (fake CloudWatch, synthetic logs)
+
+```bash
+# Terminal 1: a fake CloudWatch Logs endpoint on 127.0.0.1:4599 with generated logs
+cargo run -p stratadb-cw-mock --release
+
+# Terminal 2: point StrataDB at it (fake credentials are used automatically)
+export STRATADB_CW_ENDPOINT=http://127.0.0.1:4599
+cargo run -p stratadb-cli -- cw groups --region us-east-1
+cargo run -p stratadb-cli -- cw query --region us-east-1 --group /ecs/shop-web --group /ecs/shop-worker --since 6h
+cd apps/desktop && npm run tauri dev      # the env var applies to the desktop app too
+```
+
+The fake server has three log groups (web JSON logs, a Celery worker with split tracebacks, a Lambda) and a database outage 3 hours ago, 20 minutes long. The UI shows an orange **mock endpoint · synthetic data** badge while `STRATADB_CW_ENDPOINT` is set. Only `http://127.0.0.1`, `localhost` or `[::1]` URLs are accepted. **Unset it** before using real AWS.
 
 ### 5.1 Read-only IAM policy
 
@@ -205,20 +220,17 @@ Attach this to the IAM user or role you test with. It grants read access only.
     "Effect": "Allow",
     "Action": [
       "logs:DescribeLogGroups",
-      "logs:DescribeLogStreams",
       "logs:FilterLogEvents",
-      "logs:GetLogEvents",
       "logs:StartQuery",
       "logs:GetQueryResults",
-      "logs:StopQuery",
-      "logs:StartLiveTail"
+      "logs:StopQuery"
     ],
     "Resource": "*"
   }]
 }
 ```
 
-You can narrow `Resource` to specific log-group ARNs. `logs:StartLiveTail` is optional and only needed for live tail.
+You can narrow `Resource` to specific log-group ARNs. The three `*Query` actions are only needed for Logs Insights. `sts:GetCallerIdentity` (used by "Check access") needs no permission. StrataDB never calls `StartLiveTail`: follow mode polls FilterLogEvents instead. It also never sets `unmask`, so CloudWatch data-protection masking stays in place.
 
 ### 5.2 Credentials
 
@@ -230,41 +242,51 @@ aws sso login --profile stratadb-test
 aws sts get-caller-identity --profile stratadb-test   # sanity check
 ```
 
-### 5.3 Checks *(planned commands)*
+### 5.3 CLI checks
 
 ```bash
-# Add and validate the source
-cargo run -p stratadb-cli -- source add cloudwatch cw-test --profile stratadb-test --region eu-west-1
-cargo run -p stratadb-cli -- source validate cw-test      # permissions and reachability
-cargo run -p stratadb-cli -- source discover cw-test      # log groups, retention, stored bytes
+unset STRATADB_CW_ENDPOINT
+alias stratadb=./target/release/stratadb     # after: cargo build --release -p stratadb-cli
 
-# Historical query (FilterLogEvents)
-cargo run -p stratadb-cli -- events query cw-test --group /your/log/group --since 1h --limit 200
+stratadb cw profiles
+stratadb cw validate --profile stratadb-test --region eu-west-1
+stratadb cw groups   --profile stratadb-test --region eu-west-1 --pattern api
+stratadb cw query    --profile stratadb-test --region eu-west-1 --group /your/log/group --since 1h
+stratadb cw query    --profile stratadb-test --region eu-west-1 --group /your/log/group --since 24h --level error --events 50
+stratadb cw query    ... --pattern '?ERROR ?Exception'        # CloudWatch filter pattern (server side)
+stratadb cw query    ... --json > result.json
 
-# Logs Insights: shows a cost upper-bound and asks before running
-cargo run -p stratadb-cli -- events query cw-test --group /your/log/group --since 24h \
-  --native 'fields @timestamp, @message | filter @message like /ERROR/ | limit 50'
-
-# Incremental ingest, then restart recovery
-cargo run -p stratadb-cli -- source ingest cw-test --group /your/log/group --since 6h
-#   press Ctrl-C halfway, run the same command again, then:
-cargo run -p stratadb-cli -- source stats cw-test         # counts, duplicates (should be 0), gaps
-
-# Live tail (optional; billed per minute by AWS)
-cargo run -p stratadb-cli -- events tail cw-test --group /your/log/group
+# Logs Insights is billed per GB scanned: without --yes it only prints the estimate
+stratadb cw insights --profile stratadb-test --region eu-west-1 --group /your/log/group --since 1h \
+  --query 'fields @timestamp, @message | filter @message like /ERROR/ | limit 50'
+stratadb cw insights ... --yes      # runs it, then prints the actual bytes scanned and cost
 ```
 
-What to check:
-- `validate` reports exactly which permissions are missing, if any;
-- the cost estimate appears **before** an Insights query runs;
-- after the Ctrl-C restart, `stats` shows **0 duplicates**, and any gaps are listed explicitly;
-- logs containing emails or tokens are masked in the output.
+`--role-arn arn:aws:iam::123456789012:role/ReadLogs` assumes a role on top of the profile.
 
-### 5.4 Cost
+### 5.4 Desktop viewer checks
 
-FilterLogEvents and Describe* calls are cheap. Logs Insights charges per GB scanned, and Live Tail charges per minute. Start with short time ranges on small log groups.
+1. Sidebar → **Logs** → **Add CloudWatch source**: name, region, profile (picked from `~/.aws/config`), optional role ARN → **Save source**.
+2. **Check access** (top right) shows the IAM identity and whether log groups can be listed.
+3. Tick log groups on the left (searchable), pick a time range, optionally a filter pattern and "error +", then **Run**.
+4. What you should see:
+   - a volume histogram by level (click a bar to zoom into that time slice);
+   - **Incidents**: errors grouped by identical signature (Python exception type + in-app frames, DB errors, Celery failures, timeouts), with count, last seen, a trend sparkline, and the request ids involved. Thousands of identical traces are **one** row;
+   - **Events**: newest first, virtualized. Click a row for the full (redacted) record, its fields, and extracted ids. Click an id to pivot to every event with it (for example a whole request). **Reveal** shows one event unredacted;
+   - **Patterns**: non-error messages grouped by template;
+   - **Logs Insights**: a cost estimate first; it runs only after you tick "I understand … billed". The actual bytes scanned and cost are shown after the run;
+   - **Follow**: polls every 5 s with a 5-minute overlap and event-id dedup; possible gaps (very late events) are shown, not hidden.
+5. If a limit stops a query you get a **truncated** badge saying which limit, and the newest events are the ones kept.
 
----
+### 5.5 Cost and limits
+
+- FilterLogEvents (Run, Follow) has no per-GB scan charge, but it is rate-limited per account and region. StrataDB queries at most 3 log groups concurrently and retries throttling with backoff.
+- Logs Insights is billed per GB scanned. The estimate is rough (CloudWatch reports only compressed `storedBytes`). The real number comes back after the query.
+- Viewer limits: up to 20 log groups per query, 50,000 events, 128 MB of message text, 6 result sets kept in memory.
+
+### 5.6 Please send me
+
+The output of `cw validate`, a `cw query` summary (counts and incident titles; no raw messages), and anything that looked wrong in the UI. Redaction is best-effort, so double-check before pasting anything.
 
 ## 6. Desktop app
 

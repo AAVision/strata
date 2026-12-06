@@ -80,7 +80,7 @@ Each adapter declares a static allow-list of the API operations it may call, and
 
 | Source | Allowed operations |
 |---|---|
-| CloudWatch Logs | `DescribeLogGroups`, `DescribeLogStreams`, `FilterLogEvents`, `GetLogEvents`, `StartQuery`, `GetQueryResults`, `StopQuery` (stops our own query only), `StartLiveTail`; `sts:GetCallerIdentity` for validation |
+| CloudWatch Logs | `DescribeLogGroups`, `FilterLogEvents` (never with `unmask`), `StartQuery`, `GetQueryResults`, `StopQuery` (stops our own query only); `sts:GetCallerIdentity` for validation. Enforced by `source-cloudwatch/src/api.rs` tests. Follow mode polls instead of using `StartLiveTail` |
 | Grafana | `GET /api/health`, `GET /api/datasources`, `GET /api/datasources/uid/:uid`, `POST /api/ds/query` (a read query despite being POST) |
 | Loki | `GET /loki/api/v1/query_range`, `/labels`, `/label/:name/values`, `/series`, `/tail` (WebSocket) |
 | OTLP receiver | Accepts data on `127.0.0.1`/`::1` only. Binding to any other address is a config validation error |

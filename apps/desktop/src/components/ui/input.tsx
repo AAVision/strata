@@ -12,7 +12,7 @@ Input.displayName = "Input";
 export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
   return (
     <label
-      className={cn("text-[11px] font-medium uppercase tracking-wide text-muted-foreground", className)}
+      className={cn("block text-[11px] font-medium uppercase tracking-wide text-muted-foreground", className)}
       {...props}
     />
   );

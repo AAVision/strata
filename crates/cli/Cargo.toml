@@ -16,6 +16,10 @@ stratadb-core.workspace = true
 stratadb-pg-connector.workspace = true
 stratadb-store.workspace = true
 stratadb-profiler.workspace = true
+stratadb-evidence-sources.workspace = true
+stratadb-incidents.workspace = true
+stratadb-source-cloudwatch.workspace = true
+tokio-util = "0.7"
 clap = { version = "4", features = ["derive", "env"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 rpassword = "7"

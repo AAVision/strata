@@ -7,7 +7,11 @@ members = [
     "crates/store",
     "crates/profiler",
     "crates/cli",
+    "crates/evidence-sources",
+    "crates/incidents",
+    "crates/source-cloudwatch",
     "fixtures/generator",
+    "fixtures/cw-mock",
     "benches/harness",
 ]
 
@@ -17,7 +21,7 @@ edition = "2024"
 license = "Apache-2.0"
 publish = false
 # Lowest version the dependency tree allows. Only Rust 1.97 has actually been tested.
-rust-version = "1.87"
+rust-version = "1.88"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -34,6 +38,9 @@ stratadb-core = { path = "crates/core" }
 stratadb-pg-connector = { path = "crates/pg-connector" }
 stratadb-store = { path = "crates/store" }
 stratadb-profiler = { path = "crates/profiler" }
+stratadb-evidence-sources = { path = "crates/evidence-sources" }
+stratadb-incidents = { path = "crates/incidents" }
+stratadb-source-cloudwatch = { path = "crates/source-cloudwatch" }
 
 [profile.release]
 debug = "line-tables-only"

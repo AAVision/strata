@@ -157,6 +157,65 @@ pub fn latest_schema_snapshot(
     .optional()?)
 }
 
+/// A configured evidence source (no secrets).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourceRecord {
+    pub id: String,
+    pub name: String,
+    pub source_type: String,
+    pub config_json: String,
+    pub enabled: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+fn row_to_source(r: &rusqlite::Row<'_>) -> rusqlite::Result<SourceRecord> {
+    Ok(SourceRecord {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        source_type: r.get(2)?,
+        config_json: r.get(3)?,
+        enabled: r.get::<_, i64>(4)? != 0,
+        created_at: r.get(5)?,
+        updated_at: r.get(6)?,
+    })
+}
+
+const SOURCE_COLS: &str = "id, name, source_type, config_json, enabled, created_at, updated_at";
+
+/// Insert or update by name.
+pub fn upsert_source(c: &Connection, rec: &SourceRecord) -> Result<(), StoreError> {
+    c.execute(
+        "INSERT INTO evidence_sources (id, name, source_type, config_json, enabled, created_at, updated_at) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+         ON CONFLICT(name) DO UPDATE SET source_type = excluded.source_type, \
+           config_json = excluded.config_json, enabled = excluded.enabled, updated_at = excluded.updated_at",
+        params![rec.id, rec.name, rec.source_type, rec.config_json, i64::from(rec.enabled), rec.created_at, rec.updated_at],
+    )?;
+    Ok(())
+}
+
+pub fn list_sources(c: &Connection, source_type: &str) -> Result<Vec<SourceRecord>, StoreError> {
+    let mut st = c.prepare(&format!(
+        "SELECT {SOURCE_COLS} FROM evidence_sources WHERE source_type = ?1 ORDER BY name"
+    ))?;
+    let rows = st.query_map([source_type], row_to_source)?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+pub fn get_source(c: &Connection, name: &str) -> Result<Option<SourceRecord>, StoreError> {
+    Ok(c.query_row(
+        &format!("SELECT {SOURCE_COLS} FROM evidence_sources WHERE name = ?1"),
+        [name],
+        row_to_source,
+    )
+    .optional()?)
+}
+
+pub fn delete_source(c: &Connection, name: &str) -> Result<bool, StoreError> {
+    Ok(c.execute("DELETE FROM evidence_sources WHERE name = ?1", [name])? > 0)
+}
+
 fn status_str(s: Status) -> &'static str {
     match s {
         Status::Observed => "OBSERVED",
@@ -299,6 +358,46 @@ mod tests {
             .expect("read")
             .expect("some");
         assert_eq!(latest.catalog_hash, "h2");
+    }
+
+    #[test]
+    fn source_crud() {
+        let (_d, s) = store();
+        let rec = SourceRecord {
+            id: "s1".into(),
+            name: "prod-logs".into(),
+            source_type: "cloudwatch".into(),
+            config_json: r#"{"profile":"ro","region":"eu-west-1"}"#.into(),
+            enabled: true,
+            created_at: 1,
+            updated_at: 1,
+        };
+        let r2 = rec.clone();
+        s.write(move |c| upsert_source(c, &r2)).expect("insert");
+        assert_eq!(
+            s.read(|c| list_sources(c, "cloudwatch"))
+                .expect("list")
+                .len(),
+            1
+        );
+        assert_eq!(
+            s.read(|c| get_source(c, "prod-logs")).expect("get"),
+            Some(rec)
+        );
+        assert!(s.write(|c| delete_source(c, "prod-logs")).expect("del"));
+        let bad = SourceRecord {
+            name: "x".into(),
+            id: "s2".into(),
+            source_type: "nope".into(),
+            config_json: "{}".into(),
+            enabled: true,
+            created_at: 1,
+            updated_at: 1,
+        };
+        assert!(
+            s.write(move |c| upsert_source(c, &bad)).is_err(),
+            "unknown source type rejected by CHECK"
+        );
     }
 
     #[test]

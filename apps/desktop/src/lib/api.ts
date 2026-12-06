@@ -20,6 +20,7 @@ export interface AppInfo {
   version: string;
   phase: string;
   store_path: string;
+  cloudwatch_mock: string | null;
 }
 
 export interface UrlPreview {

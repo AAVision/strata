@@ -3,7 +3,10 @@ use rusqlite::Connection;
 use crate::StoreError;
 
 /// Forward-only migrations, applied in order. Never edit a released migration.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_init.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_init.sql"),
+    include_str!("../migrations/0002_evidence_sources.sql"),
+];
 
 pub const LATEST_VERSION: u32 = MIGRATIONS.len() as u32;
 

@@ -4,6 +4,7 @@
 
 mod commands;
 mod credentials;
+mod cw;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -16,7 +17,7 @@ use stratadb_pg_connector::SessionLimits;
 #[command(
     name = "stratadb",
     version,
-    about = "Read-only PostgreSQL archaeology (Phase 1: foundation)"
+    about = "Read-only PostgreSQL archaeology and log investigation"
 )]
 struct Cli {
     /// Local metadata store (SQLite). Defaults to the OS app-data directory.
@@ -65,6 +66,9 @@ enum Command {
     Guard { sql: String },
     /// Print where the local store lives.
     StorePath,
+    /// CloudWatch Logs (read-only): profiles, validate, groups, query, insights.
+    #[command(subcommand)]
+    Cw(cw::CwCommand),
 }
 
 #[derive(Debug, Subcommand)]
@@ -139,6 +143,7 @@ async fn main() -> ExitCode {
         };
         match cli.command {
             Command::Guard { sql } => commands::guard(&sql),
+            Command::Cw(c) => cw::run(c).await,
             Command::StorePath => {
                 println!("{}", store_path.display());
                 Ok(ExitCode::SUCCESS)

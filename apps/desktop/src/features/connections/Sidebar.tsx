@@ -1,11 +1,19 @@
-import { Database, KeyRound, Monitor, Moon, Plus, Sun, Trash2, X } from "lucide-react";
+import { Cloud, Database, KeyRound, Monitor, Moon, Plus, Sun, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ConnectionView, SessionView } from "@/lib/api";
+import type { SourceView as LogSource } from "@/lib/logsApi";
 import type { Theme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
+export type Mode = "db" | "logs";
+
 interface Props {
+  mode: Mode;
+  onMode: (m: Mode) => void;
+  logSources: LogSource[];
+  activeLogSource: string | null;
+  onSelectLogSource: (name: string | null) => void;
   phase: string;
   version: string;
   sessions: SessionView[];
@@ -46,6 +54,59 @@ export function Sidebar(p: Props) {
         </Badge>
       </div>
 
+      <div className="flex gap-1 border-b border-border p-2">
+        {(
+          [
+            ["db", "Databases", Database],
+            ["logs", "Logs", Cloud],
+          ] as const
+        ).map(([m, label, Icon]) => (
+          <button
+            key={m}
+            onClick={() => p.onMode(m)}
+            className={cn(
+              "inline-flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md text-xs",
+              p.mode === m ? "bg-accent/15 font-medium text-foreground" : "text-muted-foreground hover:bg-muted",
+            )}
+          >
+            <Icon className="size-3.5" /> {label}
+          </button>
+        ))}
+      </div>
+
+      {p.mode === "logs" ? (
+        <div className="min-h-0 flex-1 overflow-auto p-2">
+          <Button variant="outline" size="sm" className="mb-3 w-full justify-start" onClick={() => p.onSelectLogSource(null)}>
+            <Plus /> Add CloudWatch source
+          </Button>
+          <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">CloudWatch sources</div>
+          {p.logSources.length === 0 ? (
+            <p className="px-2 text-xs text-muted-foreground">None yet.</p>
+          ) : (
+            <ul>
+              {p.logSources.map((s) => (
+                <li key={s.name}>
+                  <button
+                    onClick={() => p.onSelectLogSource(s.name)}
+                    className={cn(
+                      "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left",
+                      p.activeLogSource === s.name ? "bg-accent/12" : "hover:bg-muted",
+                    )}
+                  >
+                    <Cloud className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{s.name}</span>
+                      <span className="block truncate font-mono text-[10px] text-muted-foreground">
+                        {s.profile ?? "default"} · {s.region}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : (
       <div className="min-h-0 flex-1 overflow-auto p-2">
         <Button variant="outline" size="sm" className="mb-3 w-full justify-start" onClick={p.onNew}>
           <Plus /> New connection
@@ -115,6 +176,7 @@ export function Sidebar(p: Props) {
           </ul>
         )}
       </div>
+      )}
 
       <div className="flex items-center justify-between border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
         <span>v{p.version}</span>

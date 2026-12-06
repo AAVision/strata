@@ -55,10 +55,10 @@ Crates are created only when their phase starts. Arrows point from a crate to wh
 | `eras` | 2 | core, profiler, store | Change-point detection, boundary refinement, cross-table faults, ground-truth evaluation |
 | `report` (module of `cli` at first) | 2 | core, store | JSON and self-contained HTML reports |
 | `seance` | 4 | core, pg-connector, store, eras | Row biography: FK graph, xmin analysis, transaction mates, partial-write suspicion |
-| `evidence-sources` | 5a | core | `EvidenceSource` trait, `EvidenceEvent`, field mapping, ID extraction, common filter, contract test suite |
+| `evidence-sources` (built) | 5a | – | `EvidenceSource` trait, `EvidenceEvent`, field mapping, ID extraction, common filter, contract test suite |
 | `source-files` | 5a | evidence-sources | Files, globs, rotation, gzip, tail, multi-line joining, format parsers |
-| `incidents` | 5a | core, evidence-sources, store | Fingerprinting and incident grouping |
-| `source-cloudwatch` | 5b | evidence-sources | AWS SDK adapter (behind a cargo feature) |
+| `incidents` (built) | 5a | evidence-sources | Fingerprinting and incident grouping |
+| `source-cloudwatch` (built) | 5b | evidence-sources | AWS SDK adapter (behind a cargo feature) |
 | `source-grafana` | 5c | evidence-sources | Grafana `/api/ds/query` and direct Loki |
 | `source-otel` | 5d | evidence-sources | OTLP JSON/NDJSON import, localhost receiver (off by default) |
 | `correlate` (proposed new crate, Phase 5e) | 5e | core, evidence-sources, seance, eras, store | Event↔row and event↔era linking |
@@ -66,6 +66,8 @@ Crates are created only when their phase starts. Arrows point from a crate to wh
 | `apps/desktop/src-tauri` | 3 | everything enabled | Tauri commands that call the engine |
 
 **Proposed structural change:** a `correlate` crate that is not in the brief's tree. Correlation depends on both `seance` and the evidence crates. Putting it inside either one would create a dependency cycle or bloat that crate. It is created only in Phase 5e.
+
+The CloudWatch viewer was built ahead of Phase 2 at the maintainer's request (after the desktop shell). `fixtures/cw-mock` (`stratadb-cw-mock`) is a local fake CloudWatch endpoint with synthetic logs for testing.
 
 Package names carry a `stratadb-` prefix (`crates/core` is the package `stratadb-core`), because a crate named `core` would shadow Rust's own `core`. The fixture generator is the package `stratadb-fixtures` in `fixtures/generator`, and the benchmark harness is `stratadb-bench` in `benches/harness`.
 

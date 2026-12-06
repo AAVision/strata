@@ -4,10 +4,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input, Label } from "@/components/ui/input";
 import { ConnectionForm } from "@/features/connections/ConnectionForm";
-import { Sidebar } from "@/features/connections/Sidebar";
+import { Sidebar, type Mode } from "@/features/connections/Sidebar";
+import { LogsHome } from "@/features/logs/LogsHome";
 import { SessionView } from "@/features/session/SessionView";
 import { api, errorMessage, inDesktopApp, type AppInfo, type ConnectionView, type SessionView as Session } from "@/lib/api";
 import { applyTheme, loadTheme, type Theme } from "@/lib/theme";
+import { logsApi, type SourceView as LogSource } from "@/lib/logsApi";
 
 export default function App() {
   const desktop = inDesktopApp();
@@ -21,11 +23,15 @@ export default function App() {
   const [askPassword, setAskPassword] = useState<ConnectionView | null>(null);
   const [password, setPassword] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<ConnectionView | null>(null);
+  const [mode, setMode] = useState<Mode>("db");
+  const [logSources, setLogSources] = useState<LogSource[]>([]);
+  const [activeLog, setActiveLog] = useState<string | null>(null);
 
   useEffect(() => applyTheme(theme), [theme]);
 
   const refresh = useCallback(() => {
     api.listConnections().then(setConnections).catch((e) => setToast(errorMessage(e)));
+    logsApi.sources().then(setLogSources).catch((e) => setToast(errorMessage(e)));
   }, []);
 
   useEffect(() => {
@@ -80,6 +86,11 @@ export default function App() {
   return (
     <div className="flex h-full">
       <Sidebar
+        mode={mode}
+        onMode={setMode}
+        logSources={logSources}
+        activeLogSource={activeLog}
+        onSelectLogSource={setActiveLog}
         phase={info?.phase ?? "…"}
         version={info?.version ?? "…"}
         sessions={sessions}
@@ -101,8 +112,22 @@ export default function App() {
         onTheme={setTheme}
       />
 
-      <main className="min-w-0 flex-1">
-        {active ? (
+      <main className="relative min-w-0 flex-1">
+        {mode === "logs" ? (
+          <LogsHome
+            mock={info?.cloudwatch_mock ?? null}
+            active={logSources.find((s) => s.name === activeLog) ?? null}
+            onSaved={(s) => {
+              refresh();
+              setLogSources((prev) => [...prev.filter((x) => x.name !== s.name), s]);
+              setActiveLog(s.name);
+            }}
+            onDeleted={() => {
+              setActiveLog(null);
+              refresh();
+            }}
+          />
+        ) : active ? (
           <SessionView key={active.session_id} session={active} onDisconnect={() => closeSession(active.session_id)} />
         ) : (
           <div className="h-full overflow-auto">

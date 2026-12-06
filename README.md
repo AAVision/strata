@@ -9,16 +9,18 @@ Every output is labelled **OBSERVED** or **INFERRED**, with a confidence and its
 
 ## Status
 
-**Phase 1 (foundation) + desktop shell.** The CLI and the desktop app can connect to any PostgreSQL by URL or by fields, report which read-only safety layers are active, and explore the schema. Era detection (the Dig Site's data) is Phase 2.
+**Phase 1 (foundation) + desktop shell + CloudWatch viewer.** The CLI and the desktop app can connect to any PostgreSQL by URL or by fields, report which read-only safety layers are active, and explore the schema. They can also investigate AWS CloudWatch Logs: errors are fingerprinted into incidents, messages into patterns, request and trace ids become pivots, and Logs Insights runs only after a cost estimate. Era detection (the Dig Site's data) is Phase 2.
 
-Built and unit-tested on Linux x86_64 only (the desktop app was launched there under WebKitGTK). Not yet built on macOS or Windows, and not yet run against a real PostgreSQL by the developer; see [TESTING.md](TESTING.md) for the manual checks. Details: [Phase 1 report](docs/phase-reports/phase-1.md), [desktop shell report](docs/phase-reports/desktop-shell.md).
+Built and unit-tested on Linux x86_64 only (the desktop app was launched there under WebKitGTK). Not yet built on macOS or Windows, and not yet run against a real PostgreSQL by the developer; see [TESTING.md](TESTING.md) for the manual checks. Details: [Phase 1 report](docs/phase-reports/phase-1.md), [desktop shell report](docs/phase-reports/desktop-shell.md), [CloudWatch viewer report](docs/phase-reports/cloudwatch-viewer.md).
 
 ```bash
 cargo build --release -p stratadb-cli && ./target/release/stratadb --help    # CLI
 cd apps/desktop && npm ci && npm run tauri dev                               # desktop app
 ```
 
-![Connect by URL](docs/screenshots/connect-url-preview.png)
+![CloudWatch incidents](docs/screenshots/cloudwatch-incidents.png)
+
+Try the log viewer without AWS: `cargo run -p stratadb-cw-mock --release`, then `STRATADB_CW_ENDPOINT=http://127.0.0.1:4599` (see TESTING.md §5.0).
 
 ## Testing
 

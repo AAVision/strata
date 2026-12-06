@@ -17,7 +17,7 @@ use tauri::State;
 use crate::error::CmdError;
 use crate::state::{AppState, MAX_SESSIONS, Session};
 
-const PHASE: &str = "1";
+const PHASE: &str = "1 + logs";
 
 async fn blocking<R, F>(store: &Store, f: F) -> Result<R, CmdError>
 where
@@ -45,6 +45,8 @@ pub struct AppInfo {
     version: &'static str,
     phase: &'static str,
     store_path: String,
+    /// Set when CloudWatch calls go to a local mock (STRATADB_CW_ENDPOINT).
+    cloudwatch_mock: Option<String>,
 }
 
 #[tauri::command]
@@ -53,6 +55,7 @@ pub fn app_info(state: State<'_, AppState>) -> AppInfo {
         version: env!("CARGO_PKG_VERSION"),
         phase: PHASE,
         store_path: state.store.path().display().to_string(),
+        cloudwatch_mock: crate::logs::mock_endpoint(),
     }
 }
 

@@ -20,7 +20,7 @@ use rusqlite::{Connection, OpenFlags};
 
 pub use error::StoreError;
 pub use migrations::LATEST_VERSION;
-pub use repo::{ConnectionRecord, SchemaSnapshot};
+pub use repo::{ConnectionRecord, SchemaSnapshot, SourceRecord};
 use writer::Writer;
 
 /// Maximum idle read connections kept open.
