@@ -51,15 +51,15 @@ pub fn parse_profile_headers(text: &str, is_config_file: bool) -> Vec<String> {
 /// All profile names found locally (sorted, deduplicated). Missing files are fine.
 pub fn list_profiles() -> Vec<String> {
     let mut set = BTreeSet::new();
-    if let Some(p) = config_path() {
-        if let Ok(t) = std::fs::read_to_string(p) {
-            set.extend(parse_profile_headers(&t, true));
-        }
+    if let Some(p) = config_path()
+        && let Ok(t) = std::fs::read_to_string(p)
+    {
+        set.extend(parse_profile_headers(&t, true));
     }
-    if let Some(p) = credentials_path() {
-        if let Ok(t) = std::fs::read_to_string(p) {
-            set.extend(parse_profile_headers(&t, false));
-        }
+    if let Some(p) = credentials_path()
+        && let Ok(t) = std::fs::read_to_string(p)
+    {
+        set.extend(parse_profile_headers(&t, false));
     }
     set.into_iter().collect()
 }

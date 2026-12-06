@@ -156,11 +156,11 @@ async fn main() -> ExitCode {
         }
     };
     let gt = truth::build(args.seed, args.size, &stats);
-    if let Some(parent) = args.ground_truth.parent() {
-        if let Err(e) = std::fs::create_dir_all(parent) {
-            eprintln!("error: create {}: {e}", parent.display());
-            return ExitCode::from(1);
-        }
+    if let Some(parent) = args.ground_truth.parent()
+        && let Err(e) = std::fs::create_dir_all(parent)
+    {
+        eprintln!("error: create {}: {e}", parent.display());
+        return ExitCode::from(1);
     }
     match serde_json::to_string_pretty(&gt).map(|s| std::fs::write(&args.ground_truth, s)) {
         Ok(Ok(())) => {

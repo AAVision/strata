@@ -12,7 +12,7 @@ use stratadb_source_cloudwatch::{
     ClientOptions, CloudWatchSource, CwSourceConfig, Follower, discover, insights,
 };
 use tokio_util::sync::CancellationToken;
-use wiremock::matchers::{body_partial_json, body_string_contains, header, method};
+use wiremock::matchers::{body_partial_json, body_string_contains, header, header_regex, method};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const JSON: &str = "application/x-amz-json-1.1";
@@ -31,6 +31,7 @@ async fn api(server: &MockServer) -> stratadb_source_cloudwatch::api::Api {
         profile: None,
         region: "us-east-1".into(),
         role_arn: None,
+        credentials: stratadb_source_cloudwatch::config::CredentialMode::Chain,
     };
     let opts = ClientOptions {
         max_attempts: 4,
@@ -363,4 +364,51 @@ async fn follow_deduplicates_overlapping_polls() {
     let ids: Vec<_> = second.events.iter().map(|e| e.event_id.as_str()).collect();
     assert_eq!(ids, vec!["late", "c"]);
     assert!(second.possible_gaps.is_empty());
+}
+
+#[tokio::test]
+async fn pasted_keys_are_used_to_sign_requests() {
+    let server = MockServer::start().await;
+    // Only answers if the SigV4 Authorization header carries the pasted access key id.
+    Mock::given(method("POST"))
+        .and(target("DescribeLogGroups"))
+        .and(header_regex(
+            "authorization",
+            "Credential=AKIAIOSFODNN7EXAMPLE/",
+        ))
+        .respond_with(ok(
+            json!({"logGroups": [{"logGroupName": "/signed/with/pasted/keys"}]}),
+        ))
+        .mount(&server)
+        .await;
+    let pasted = "export AWS_ACCESS_KEY_ID=\"AKIAIOSFODNN7EXAMPLE\"\nexport AWS_SECRET_ACCESS_KEY=\"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\"\nexport AWS_SESSION_TOKEN=\"\"";
+    let (keys, _) = stratadb_source_cloudwatch::keys::parse(pasted).expect("parse");
+    let cfg = CwSourceConfig {
+        name: "keys".into(),
+        profile: None,
+        region: "us-east-1".into(),
+        role_arn: None,
+        credentials: stratadb_source_cloudwatch::config::CredentialMode::PastedKeys,
+    };
+    let opts = ClientOptions {
+        max_attempts: 1,
+        adaptive_retry: false,
+        initial_backoff: Duration::from_millis(1),
+        operation_timeout: Duration::from_secs(10),
+        endpoint_url: Some(server.uri()),
+        static_test_credentials: false,
+    };
+    let a = stratadb_source_cloudwatch::config::connect_with_keys(&cfg, &opts, Some(&keys))
+        .await
+        .expect("client");
+    let (groups, _) = discover::list_log_groups(&a, None, 10)
+        .await
+        .expect("signed request accepted");
+    assert_eq!(groups[0].name, "/signed/with/pasted/keys");
+    // And a pasted-keys source without keys refuses to fall back to other credentials.
+    assert!(
+        stratadb_source_cloudwatch::config::connect_with_keys(&cfg, &opts, None)
+            .await
+            .is_err()
+    );
 }

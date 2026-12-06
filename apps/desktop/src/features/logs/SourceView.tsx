@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { AlertTriangle, CheckCircle2, Loader2, Play, Radio, ShieldCheck, Square, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, KeyRound, Loader2, Play, Radio, ShieldCheck, Square, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, inputClass } from "@/components/ui/input";
@@ -26,6 +26,7 @@ import { GroupPicker } from "./GroupPicker";
 import { IncidentsPanel } from "./IncidentsPanel";
 import { InsightsPanel } from "./InsightsPanel";
 import { PatternsPanel } from "./PatternsPanel";
+import { UpdateKeysDialog } from "./UpdateKeysDialog";
 
 interface Result {
   resultId: string;
@@ -36,6 +37,8 @@ interface Result {
 }
 
 const FOLLOW_INTERVAL_MS = 5000;
+/** Errors that usually mean pasted keys are missing, wrong or expired. */
+const CREDENTIAL_ERROR = /expired|access keys|security token|signature|credential|UnrecognizedClient|InvalidClientTokenId/i;
 
 export function SourceView({ source, mock, onDeleted }: { source: Source; mock: string | null; onDeleted: () => void }) {
   const [groups, setGroups] = useState<LogGroupInfo[]>([]);
@@ -174,6 +177,9 @@ export function SourceView({ source, mock, onDeleted }: { source: Source; mock: 
 
   useEffect(() => () => stopFollow(), []);
 
+  const [keysOpen, setKeysOpen] = useState(false);
+  const pasted = source.credentials === "pasted_keys";
+
   async function validate() {
     setValidation("loading");
     try {
@@ -194,25 +200,32 @@ export function SourceView({ source, mock, onDeleted }: { source: Source; mock: 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex items-center gap-3 border-b border-border px-4 py-2">
-        <div className="min-w-0">
+        <div className="shrink-0">
           <div className="font-medium">{source.name}</div>
-          <div className="font-mono text-[11px] text-muted-foreground">
-            {source.profile ?? "default credentials"} · {source.region}
+          <div className="whitespace-nowrap font-mono text-[11px] text-muted-foreground">
+            {pasted ? "pasted access keys" : (source.profile ?? "default credentials")} · {source.region}
             {source.role_arn ? ` · assumes ${source.role_arn.split("/").pop()}` : ""}
           </div>
         </div>
-        <Badge tone="ok">read-only</Badge>
+        <Badge tone="ok" className="shrink-0 whitespace-nowrap">
+          read-only
+        </Badge>
         {mock && (
-          <Badge tone="warn" title={`STRATADB_CW_ENDPOINT=${mock}`}>
+          <Badge tone="warn" className="shrink-0 whitespace-nowrap" title={`STRATADB_CW_ENDPOINT=${mock}`}>
             mock endpoint · synthetic data
           </Badge>
         )}
-        <div className="flex-1" />
+        <div className="min-w-0 flex-1" />
         {validation && validation !== "loading" && (
-          <span className={cn("max-w-md truncate text-xs", validation.can_list_log_groups ? "text-ok" : "text-bad")}>
+          <span className={cn("min-w-0 max-w-md truncate text-xs", validation.can_list_log_groups ? "text-ok" : "text-bad")}>
             {validation.identity ? `${validation.identity.arn}` : validation.identity_error}
             {!validation.can_list_log_groups && ` · ${validation.list_error}`}
           </span>
+        )}
+        {pasted && (
+          <Button variant="outline" size="sm" onClick={() => setKeysOpen(true)}>
+            <KeyRound /> Update keys
+          </Button>
         )}
         <Button variant="outline" size="sm" onClick={validate} disabled={validation === "loading"}>
           {validation === "loading" ? <Loader2 className="animate-spin" /> : validation?.can_list_log_groups ? <CheckCircle2 /> : <ShieldCheck />}
@@ -230,6 +243,17 @@ export function SourceView({ source, mock, onDeleted }: { source: Source; mock: 
           <Trash2 />
         </Button>
       </header>
+      {pasted && (
+        <UpdateKeysDialog
+          source={source.name}
+          open={keysOpen}
+          onOpenChange={setKeysOpen}
+          onUpdated={() => {
+            setError(null);
+            void validate();
+          }}
+        />
+      )}
 
       <div className="flex min-h-0 flex-1">
         <aside className="w-72 shrink-0 border-r border-border">
@@ -309,6 +333,11 @@ export function SourceView({ source, mock, onDeleted }: { source: Source; mock: 
           {error && (
             <div className="flex items-start gap-2 border-b border-bad/30 bg-bad/5 px-4 py-2 text-xs text-bad">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" /> <span className="flex-1">{error}</span>
+              {pasted && CREDENTIAL_ERROR.test(error) && (
+                <button className="font-medium underline" onClick={() => setKeysOpen(true)}>
+                  Update keys
+                </button>
+              )}
               <button onClick={() => setError(null)}>✕</button>
             </div>
           )}

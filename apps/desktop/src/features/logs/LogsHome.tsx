@@ -25,7 +25,7 @@ export function LogsHome({ mock, active, onSaved, onDeleted }: Props) {
           </p>
         )}
         <p className="mb-6 text-muted-foreground">
-          Uses your existing AWS setup (profiles, SSO, environment, assumed roles). Errors are fingerprinted into incidents,
+          Uses your existing AWS setup (profiles, SSO, assumed roles) or access keys you paste. Errors are fingerprinted into incidents,
           messages into patterns, request and trace ids are extracted, and secrets are redacted on screen by default.
         </p>
         <div className="rounded-lg border border-border bg-card p-5">

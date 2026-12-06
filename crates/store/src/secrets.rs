@@ -11,9 +11,26 @@ fn account(keyring_ref: &str) -> String {
     format!("pg:{keyring_ref}")
 }
 
+/// AWS keys pasted for a CloudWatch source (JSON: id, secret, token), keyed by source name.
+pub fn store_aws(source_name: &str, json: &str) -> bool {
+    store_account(&format!("aws:{source_name}"), json)
+}
+
+pub fn load_aws(source_name: &str) -> Option<String> {
+    load_account(&format!("aws:{source_name}"))
+}
+
+pub fn delete_aws(source_name: &str) {
+    delete_account(&format!("aws:{source_name}"));
+}
+
 /// Store a secret. `Ok(false)` means no keychain is available (nothing was written).
 pub fn store(keyring_ref: &str, secret: &str) -> bool {
-    let entry = match keyring::Entry::new(SERVICE, &account(keyring_ref)) {
+    store_account(&account(keyring_ref), secret)
+}
+
+fn store_account(account: &str, secret: &str) -> bool {
+    let entry = match keyring::Entry::new(SERVICE, account) {
         Ok(e) => e,
         Err(e) => {
             tracing::warn!("no OS keychain available: {e}");
@@ -31,7 +48,11 @@ pub fn store(keyring_ref: &str, secret: &str) -> bool {
 
 /// Load a secret, if present.
 pub fn load(keyring_ref: &str) -> Option<String> {
-    let entry = keyring::Entry::new(SERVICE, &account(keyring_ref)).ok()?;
+    load_account(&account(keyring_ref))
+}
+
+fn load_account(account: &str) -> Option<String> {
+    let entry = keyring::Entry::new(SERVICE, account).ok()?;
     match entry.get_password() {
         Ok(p) => Some(p),
         Err(e) => {
@@ -43,7 +64,11 @@ pub fn load(keyring_ref: &str) -> Option<String> {
 
 /// Delete a secret (best effort).
 pub fn delete(keyring_ref: &str) {
-    if let Ok(entry) = keyring::Entry::new(SERVICE, &account(keyring_ref)) {
+    delete_account(&account(keyring_ref));
+}
+
+fn delete_account(account: &str) {
+    if let Ok(entry) = keyring::Entry::new(SERVICE, account) {
         let _ = entry.delete_credential();
     }
 }

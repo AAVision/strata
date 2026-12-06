@@ -182,44 +182,44 @@ fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
 pub fn parse_line(line: &str) -> Parsed {
     let trimmed = line.trim_start();
     // JSON object
-    if trimmed.starts_with('{') {
-        if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(trimmed.trim_end()) {
-            let v = bound_json(Value::Object(map), 0);
-            let level = LEVEL_KEYS
-                .iter()
-                .find_map(|k| get_path(&v, k).and_then(as_text))
-                .and_then(|s| Level::parse(&s));
-            let message = MESSAGE_KEYS
-                .iter()
-                .find_map(|k| get_path(&v, k).and_then(as_text))
-                .unwrap_or_else(|| line.trim().to_owned());
-            let field_ts = TS_KEYS.iter().find_map(|k| {
-                get_path(&v, k)
-                    .and_then(parse_ts)
-                    .map(|t| (t, (*k).to_owned()))
-            });
-            // Python json loggers often put the traceback under exc_info / stack_trace.
-            let message = match [
-                "exc_info",
-                "exception",
-                "stack_trace",
-                "stacktrace",
-                "traceback",
-            ]
+    if trimmed.starts_with('{')
+        && let Ok(Value::Object(map)) = serde_json::from_str::<Value>(trimmed.trim_end())
+    {
+        let v = bound_json(Value::Object(map), 0);
+        let level = LEVEL_KEYS
             .iter()
-            .find_map(|k| v.get(*k).and_then(Value::as_str))
-            {
-                Some(tb) if !message.contains(tb) => format!("{message}\n{tb}"),
-                _ => message,
-            };
-            return Parsed {
-                level,
-                message,
-                fields: Some(v),
-                field_ts,
-                format_request_id: None,
-            };
-        }
+            .find_map(|k| get_path(&v, k).and_then(as_text))
+            .and_then(|s| Level::parse(&s));
+        let message = MESSAGE_KEYS
+            .iter()
+            .find_map(|k| get_path(&v, k).and_then(as_text))
+            .unwrap_or_else(|| line.trim().to_owned());
+        let field_ts = TS_KEYS.iter().find_map(|k| {
+            get_path(&v, k)
+                .and_then(parse_ts)
+                .map(|t| (t, (*k).to_owned()))
+        });
+        // Python json loggers often put the traceback under exc_info / stack_trace.
+        let message = match [
+            "exc_info",
+            "exception",
+            "stack_trace",
+            "stacktrace",
+            "traceback",
+        ]
+        .iter()
+        .find_map(|k| v.get(*k).and_then(Value::as_str))
+        {
+            Some(tb) if !message.contains(tb) => format!("{message}\n{tb}"),
+            _ => message,
+        };
+        return Parsed {
+            level,
+            message,
+            fields: Some(v),
+            field_ts,
+            format_request_id: None,
+        };
     }
     // Lambda runtime: [LEVEL]\tTIMESTAMP\tREQUEST_ID\tMESSAGE
     if let Some(c) = LAMBDA_RUNTIME.captures(line) {

@@ -17,6 +17,20 @@ pub struct CwSourceConfig {
     pub region: String,
     /// Optional role to assume (read-only role recommended).
     pub role_arn: Option<String>,
+    /// Where credentials come from. Pasted keys live in the OS keychain (or in
+    /// memory for the session), never in this config.
+    #[serde(default)]
+    pub credentials: CredentialMode,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CredentialMode {
+    /// Standard AWS chain: profile, SSO, environment variables, instance role.
+    #[default]
+    Chain,
+    /// Access keys pasted by the user.
+    PastedKeys,
 }
 
 /// How to build the AWS clients.
@@ -78,21 +92,30 @@ pub fn validate_config(cfg: &CwSourceConfig) -> Result<(), String> {
     if !region_ok {
         return Err(format!("'{}' is not a valid AWS region name", cfg.region));
     }
-    if let Some(r) = &cfg.role_arn {
-        if !r.starts_with("arn:aws") || !r.contains(":role/") {
-            return Err("role ARN must look like arn:aws:iam::123456789012:role/Name".into());
-        }
+    if let Some(r) = &cfg.role_arn
+        && (!r.starts_with("arn:aws") || !r.contains(":role/"))
+    {
+        return Err("role ARN must look like arn:aws:iam::123456789012:role/Name".into());
     }
-    if let Some(p) = &cfg.profile {
-        if p.is_empty() || p.len() > 128 || p.chars().any(char::is_whitespace) {
-            return Err("profile name is invalid".into());
-        }
+    if let Some(p) = &cfg.profile
+        && (p.is_empty() || p.len() > 128 || p.chars().any(char::is_whitespace))
+    {
+        return Err("profile name is invalid".into());
     }
     Ok(())
 }
 
 /// Build the read-only API wrapper for a source.
 pub async fn connect(cfg: &CwSourceConfig, opts: &ClientOptions) -> Result<Api, String> {
+    connect_with_keys(cfg, opts, None).await
+}
+
+/// Like [`connect`], using pasted access keys instead of the credential chain.
+pub async fn connect_with_keys(
+    cfg: &CwSourceConfig,
+    opts: &ClientOptions,
+    keys: Option<&crate::keys::AwsKeys>,
+) -> Result<Api, String> {
     validate_config(cfg)?;
     let base_retry = if opts.adaptive_retry {
         RetryConfig::adaptive()
@@ -112,6 +135,22 @@ pub async fn connect(cfg: &CwSourceConfig, opts: &ClientOptions) -> Result<Api, 
         );
     if let Some(p) = &cfg.profile {
         loader = loader.profile_name(p);
+    }
+    if let (Some(k), false) = (keys, opts.static_test_credentials) {
+        use secrecy::ExposeSecret;
+        loader = loader.credentials_provider(aws_credential_types::Credentials::new(
+            k.access_key_id.clone(),
+            k.secret_access_key.expose_secret().to_owned(),
+            k.session_token
+                .as_ref()
+                .map(|t| t.expose_secret().to_owned()),
+            None,
+            "stratadb-pasted-keys",
+        ));
+    } else if cfg.credentials == CredentialMode::PastedKeys && !opts.static_test_credentials {
+        return Err(
+            "this source uses pasted access keys, but none are available; paste them again".into(),
+        );
     }
     if let Some(url) = &opts.endpoint_url {
         loader = loader.endpoint_url(url);
@@ -150,6 +189,7 @@ mod tests {
             profile: None,
             region: region.into(),
             role_arn: role.map(Into::into),
+            credentials: CredentialMode::Chain,
         }
     }
 

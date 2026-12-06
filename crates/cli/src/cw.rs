@@ -130,6 +130,7 @@ async fn api(t: &Target) -> Result<stratadb_source_cloudwatch::api::Api, CliErro
         profile: t.profile.clone(),
         region: t.region.clone(),
         role_arn: t.role_arn.clone(),
+        credentials: stratadb_source_cloudwatch::config::CredentialMode::Chain,
     };
     let opts = options_from_env();
     if let Some(url) = &opts.endpoint_url {

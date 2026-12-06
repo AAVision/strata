@@ -45,6 +45,8 @@ pub fn run() {
             logs::cw_sources,
             logs::cw_source_save,
             logs::cw_source_delete,
+            logs::cw_parse_keys,
+            logs::cw_source_set_keys,
             logs::cw_validate,
             logs::cw_log_groups,
             logs::cw_query,

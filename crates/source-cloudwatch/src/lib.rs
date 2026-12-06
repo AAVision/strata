@@ -16,6 +16,7 @@ pub mod discover;
 pub mod error;
 pub mod follow;
 pub mod insights;
+pub mod keys;
 pub mod profiles;
 pub mod query;
 
@@ -24,4 +25,5 @@ pub use cost::{InsightsPricing, estimate_insights_cost};
 pub use discover::{LogGroupInfo, Validation};
 pub use follow::{FollowBatch, Follower};
 pub use insights::{InsightsRequest, InsightsResult, InsightsStats};
+pub use keys::{AwsKeys, KeysPreview};
 pub use query::CloudWatchSource;

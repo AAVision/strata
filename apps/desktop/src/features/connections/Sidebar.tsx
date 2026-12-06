@@ -97,7 +97,7 @@ export function Sidebar(p: Props) {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">{s.name}</span>
                       <span className="block truncate font-mono text-[10px] text-muted-foreground">
-                        {s.profile ?? "default"} · {s.region}
+                        {s.credentials === "pasted_keys" ? "pasted keys" : (s.profile ?? "default")} · {s.region}
                       </span>
                     </span>
                   </button>

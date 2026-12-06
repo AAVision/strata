@@ -5,12 +5,26 @@ import { invoke } from "@tauri-apps/api/core";
 export type Level = "trace" | "debug" | "info" | "warn" | "error" | "fatal";
 export const LEVELS: Level[] = ["trace", "debug", "info", "warn", "error", "fatal"];
 
+export type CredentialMode = "chain" | "pasted_keys";
+
 export interface SourceView {
   name: string;
   profile: string | null;
   region: string;
   role_arn: string | null;
+  credentials: CredentialMode;
 }
+
+/** What was found in pasted keys. The secret and token are never returned. */
+export interface KeysPreview {
+  access_key_id_masked: string;
+  has_session_token: boolean;
+  temporary: boolean;
+  region_hint: string | null;
+  warnings: string[];
+}
+
+export type CredsInput = { mode: "chain" } | { mode: "keys"; text: string; remember: boolean };
 
 export interface LogGroupInfo {
   name: string;
@@ -193,8 +207,16 @@ export const newId = (): string =>
 export const logsApi = {
   profiles: () => invoke<string[]>("aws_profiles"),
   sources: () => invoke<SourceView[]>("cw_sources"),
-  saveSource: (input: { name: string; profile: string | null; region: string; role_arn: string | null }) =>
-    invoke<SourceView>("cw_source_save", { input }),
+  saveSource: (input: {
+    name: string;
+    profile: string | null;
+    region: string;
+    role_arn: string | null;
+    credentials: CredsInput;
+  }) => invoke<SourceView>("cw_source_save", { input }),
+  parseKeys: (text: string) => invoke<KeysPreview>("cw_parse_keys", { text }),
+  setKeys: (name: string, text: string, remember: boolean) =>
+    invoke<KeysPreview>("cw_source_set_keys", { name, text, remember }),
   deleteSource: (name: string) => invoke<void>("cw_source_delete", { name }),
   validate: (source: string) => invoke<Validation>("cw_validate", { source }),
   logGroups: (source: string, pattern: string | null) =>

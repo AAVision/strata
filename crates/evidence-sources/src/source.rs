@@ -148,10 +148,10 @@ pub trait EvidenceSource: Send + Sync {
 /// lines of a multi-line record (stack-trace frames); [`post_join_match`] applies
 /// the strict filter after joining.
 pub fn local_match(f: &CommonFilter, ev: &EvidenceEvent) -> bool {
-    if let (Some(min), Some(l)) = (f.min_level, ev.level) {
-        if l < min {
-            return false;
-        }
+    if let (Some(min), Some(l)) = (f.min_level, ev.level)
+        && l < min
+    {
+        return false;
     }
     true
 }
@@ -164,10 +164,10 @@ pub fn post_join_match(f: &CommonFilter, ev: &EvidenceEvent) -> bool {
             _ => return false,
         }
     }
-    if let Some(t) = f.text.as_deref().filter(|t| !t.is_empty()) {
-        if !ev.message.to_lowercase().contains(&t.to_lowercase()) {
-            return false;
-        }
+    if let Some(t) = f.text.as_deref().filter(|t| !t.is_empty())
+        && !ev.message.to_lowercase().contains(&t.to_lowercase())
+    {
+        return false;
     }
     true
 }

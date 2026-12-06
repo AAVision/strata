@@ -234,13 +234,36 @@ You can narrow `Resource` to specific log-group ARNs. The three `*Query` actions
 
 ### 5.2 Credentials
 
-StrataDB uses your normal AWS setup and stores no AWS secrets:
+Two ways, chosen per source.
+
+**A. AWS profile / SSO (recommended).** StrataDB uses your normal AWS setup and stores no AWS secrets:
 
 ```bash
 aws configure sso --profile stratadb-test    # or a profile in ~/.aws/credentials
 aws sso login --profile stratadb-test
 aws sts get-caller-identity --profile stratadb-test   # sanity check
 ```
+
+**B. Paste access keys (desktop app).** In **Add CloudWatch source**, choose **Paste access keys** and paste the lines your AWS console or SSO portal ("Access keys" → "Option 1") gives you:
+
+```bash
+export AWS_ACCESS_KEY_ID="ASIA…"
+export AWS_SECRET_ACCESS_KEY="…"
+export AWS_SESSION_TOKEN="…"     # present for temporary (ASIA…) keys
+```
+
+- Also accepted: `set` / `$Env:` / `setx` lines, `~/.aws/credentials` style lines, `;`/`&&` chains, and pastes whose line breaks got lost. `AWS_REGION` / `AWS_DEFAULT_REGION` in the paste fills in the region.
+- The box is masked (Show to check), never spell-checked. Below it you see the masked key id (`ASIA…MPLE`), temporary or long-lived, and whether a session token was found. The secret is never shown back.
+- **Remember in the OS keychain** off (default): keys live in memory only and are gone when StrataDB quits; the source then shows "no access keys … Update keys". On: stored as one macOS Keychain item, service `stratadb`, account `aws:<source name>` (visible in Keychain Access).
+- Keys are never written to config files, the local database or logs. Deleting the source removes the Keychain item.
+- Temporary keys expire (1–12 h). When calls start failing with an expired-token error, use **Update keys** in the source header and paste fresh ones.
+- Prefer temporary keys or a dedicated IAM user limited to the §5.1 policy. Do not paste root or admin keys.
+
+Things to check with option B on a real account: save with remember off → **Check access** shows your identity; quit and reopen → the source asks for keys; save with remember on → it survives a restart, and Keychain Access shows `stratadb` / `aws:<name>`; delete the source → the Keychain item is gone; let a temporary token expire → the error offers **Update keys**.
+
+You can rehearse option B without AWS against the mock (§5.0): any well-formed key works there, because the mock uses fake credentials; it shows the parsing, masking, remember-off restart behaviour and Update keys, not real authentication.
+
+The CLI takes no pasted keys. It honours the standard environment variables, so `export AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=… AWS_SESSION_TOKEN=…` in the shell and then `stratadb cw validate --region …` (without `--profile`) works.
 
 ### 5.3 CLI checks
 
@@ -266,7 +289,7 @@ stratadb cw insights ... --yes      # runs it, then prints the actual bytes scan
 
 ### 5.4 Desktop viewer checks
 
-1. Sidebar → **Logs** → **Add CloudWatch source**: name, region, profile (picked from `~/.aws/config`), optional role ARN → **Save source**.
+1. Sidebar → **Logs** → **Add CloudWatch source**: name, region, then either a profile (picked from `~/.aws/config`) or pasted access keys (§5.2 B), optional role ARN → **Save source**.
 2. **Check access** (top right) shows the IAM identity and whether log groups can be listed.
 3. Tick log groups on the left (searchable), pick a time range, optionally a filter pattern and "error +", then **Run**.
 4. What you should see:

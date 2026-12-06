@@ -284,10 +284,10 @@ impl EvidenceSource for CloudWatchSource {
                     warnings.push(e.to_string());
                 }
             }
-            if errors == results.len() {
-                if let Some(Err(e)) = results.into_iter().next() {
-                    return Err(e);
-                }
+            if errors == results.len()
+                && let Some(Err(e)) = results.into_iter().next()
+            {
+                return Err(e);
             }
             let completeness =
                 if user_cancel.is_cancelled() && !shared.truncated.load(Ordering::SeqCst) {

@@ -14,7 +14,8 @@ use stratadb_evidence_sources::{
 };
 use stratadb_incidents::{Analysis, EventDetail, Page, PageFilter, ResultSet};
 use stratadb_source_cloudwatch::api::Api;
-use stratadb_source_cloudwatch::config::{connect, validate_config};
+use stratadb_source_cloudwatch::config::{CredentialMode, connect_with_keys, validate_config};
+use stratadb_source_cloudwatch::keys::{self as cwkeys, AwsKeys, KeysPreview};
 use stratadb_source_cloudwatch::{
     ClientOptions, CloudWatchSource, CwSourceConfig, Follower, InsightsPricing, InsightsResult,
     LogGroupInfo, Validation, discover, estimate_insights_cost, insights, profiles,
@@ -40,6 +41,8 @@ pub struct LogsState {
     results: Mutex<VecDeque<(String, Arc<RwLock<ResultSet>>)>>,
     cancels: Mutex<HashMap<String, CancellationToken>>,
     follows: Mutex<HashMap<String, (Follower, Api)>>,
+    /// Pasted keys the user chose not to remember: memory only, gone when the app quits.
+    session_keys: Mutex<HashMap<String, AwsKeys>>,
 }
 
 impl std::fmt::Debug for LogsState {
@@ -75,6 +78,19 @@ pub struct SourceView {
     profile: Option<String>,
     region: String,
     role_arn: Option<String>,
+    credentials: CredentialMode,
+}
+
+impl From<CwSourceConfig> for SourceView {
+    fn from(c: CwSourceConfig) -> Self {
+        Self {
+            name: c.name,
+            profile: c.profile,
+            region: c.region,
+            role_arn: c.role_arn,
+            credentials: c.credentials,
+        }
+    }
 }
 
 fn record_to_cfg(r: &SourceRecord) -> Result<CwSourceConfig, CmdError> {
@@ -92,16 +108,18 @@ pub async fn cw_sources(state: State<'_, AppState>) -> Result<Vec<SourceView>, C
     let store = state.store.clone();
     let recs = blocking(move || store.read(|c| repo::list_sources(c, "cloudwatch"))).await??;
     recs.iter()
-        .map(|r| {
-            let c = record_to_cfg(r)?;
-            Ok(SourceView {
-                name: c.name,
-                profile: c.profile,
-                region: c.region,
-                role_arn: c.role_arn,
-            })
-        })
+        .map(|r| Ok(SourceView::from(record_to_cfg(r)?)))
         .collect()
+}
+
+/// How the user supplies credentials for a source.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case")]
+pub enum CredsInput {
+    /// Profiles / SSO / environment (the standard AWS chain).
+    Chain,
+    /// Pasted `export AWS_ACCESS_KEY_ID=…` lines.
+    Keys { text: String, remember: bool },
 }
 
 #[derive(Debug, Deserialize)]
@@ -110,6 +128,57 @@ pub struct SaveSourceInput {
     profile: Option<String>,
     region: String,
     role_arn: Option<String>,
+    credentials: CredsInput,
+}
+
+/// Parse pasted keys and show what was found (never the secret itself).
+#[tauri::command]
+pub fn cw_parse_keys(text: String) -> Result<KeysPreview, CmdError> {
+    let (keys, region) = cwkeys::parse(&text).map_err(CmdError::Invalid)?;
+    Ok(cwkeys::preview(&keys, region))
+}
+
+/// Store keys for a source: OS keychain if `remember`, else memory for this session.
+async fn put_keys(
+    logs: &LogsState,
+    name: &str,
+    keys: AwsKeys,
+    remember: bool,
+) -> Result<(), CmdError> {
+    logs.session_keys.lock().await.remove(name);
+    stratadb_store::secrets::delete_aws(name);
+    if remember {
+        if !stratadb_store::secrets::store_aws(name, &cwkeys::to_keychain_json(&keys)) {
+            return Err(CmdError::Invalid(
+                "no OS keychain is available, so the keys cannot be remembered; untick \"remember\" to use them for this session only".into(),
+            ));
+        }
+    } else {
+        logs.session_keys.lock().await.insert(name.to_owned(), keys);
+    }
+    logs.clients.lock().await.remove(name);
+    Ok(())
+}
+
+async fn get_keys(logs: &LogsState, name: &str) -> Option<AwsKeys> {
+    if let Some(k) = logs.session_keys.lock().await.get(name) {
+        return Some(k.clone());
+    }
+    stratadb_store::secrets::load_aws(name).and_then(|j| cwkeys::from_keychain_json(&j))
+}
+
+/// Replace the pasted keys of an existing source (e.g. expired session token).
+#[tauri::command]
+pub async fn cw_source_set_keys(
+    logs: State<'_, LogsState>,
+    name: String,
+    text: String,
+    remember: bool,
+) -> Result<KeysPreview, CmdError> {
+    let (keys, region) = cwkeys::parse(&text).map_err(CmdError::Invalid)?;
+    let preview = cwkeys::preview(&keys, region);
+    put_keys(&logs, &name, keys, remember).await?;
+    Ok(preview)
 }
 
 #[tauri::command]
@@ -125,13 +194,32 @@ pub async fn cw_source_save(
         ));
     }
     let clean = |s: Option<String>| s.map(|x| x.trim().to_owned()).filter(|x| !x.is_empty());
+    let (mode, keys) = match input.credentials {
+        CredsInput::Chain => (CredentialMode::Chain, None),
+        CredsInput::Keys { text, remember } => {
+            let (k, _) = cwkeys::parse(&text).map_err(CmdError::Invalid)?;
+            (CredentialMode::PastedKeys, Some((k, remember)))
+        }
+    };
     let cfg = CwSourceConfig {
         name: name.clone(),
-        profile: clean(input.profile),
+        profile: if mode == CredentialMode::PastedKeys {
+            None
+        } else {
+            clean(input.profile)
+        },
         region: input.region.trim().to_owned(),
         role_arn: clean(input.role_arn),
+        credentials: mode,
     };
     validate_config(&cfg).map_err(CmdError::Invalid)?;
+    match keys {
+        Some((k, remember)) => put_keys(&logs, &name, k, remember).await?,
+        None => {
+            logs.session_keys.lock().await.remove(&name);
+            stratadb_store::secrets::delete_aws(&name);
+        }
+    }
     let now = repo::now_unix();
     let rec = SourceRecord {
         id: format!(
@@ -151,12 +239,7 @@ pub async fn cw_source_save(
     let store = state.store.clone();
     blocking(move || store.write(move |c| repo::upsert_source(c, &rec))).await??;
     logs.clients.lock().await.remove(&name);
-    Ok(SourceView {
-        name,
-        profile: cfg.profile,
-        region: cfg.region,
-        role_arn: cfg.role_arn,
-    })
+    Ok(SourceView::from(cfg))
 }
 
 #[tauri::command]
@@ -169,6 +252,8 @@ pub async fn cw_source_delete(
     let n = name.clone();
     blocking(move || store.write(move |c| repo::delete_source(c, &n))).await??;
     logs.clients.lock().await.remove(&name);
+    logs.session_keys.lock().await.remove(&name);
+    stratadb_store::secrets::delete_aws(&name);
     Ok(())
 }
 
@@ -190,7 +275,19 @@ async fn client(state: &AppState, logs: &LogsState, name: &str) -> Result<Api, C
         .await??
         .ok_or_else(|| CmdError::NotFound(format!("no CloudWatch source named '{name}'")))?;
     let cfg = record_to_cfg(&rec)?;
-    let api = connect(&cfg, &client_options())
+    let keys = if cfg.credentials == CredentialMode::PastedKeys {
+        match get_keys(logs, name).await {
+            Some(k) => Some(k),
+            None => {
+                return Err(CmdError::Invalid(format!(
+                    "no access keys for '{name}' (they were not remembered, or were removed). Use \"Update keys\" to paste them again."
+                )));
+            }
+        }
+    } else {
+        None
+    };
+    let api = connect_with_keys(&cfg, &client_options(), keys.as_ref())
         .await
         .map_err(CmdError::Invalid)?;
     logs.clients

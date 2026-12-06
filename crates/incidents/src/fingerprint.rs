@@ -199,18 +199,18 @@ pub fn classify(ev: &EvidenceEvent) -> Option<Signature> {
     }
 
     let is_error_level = ev.level.is_some_and(Level::is_error);
-    if let Some(m) = DB.find(msg) {
-        if is_error_level || ev.level.is_none() || ev.level == Some(Level::Warn) {
-            let kind = m.as_str().to_owned();
-            let detail = template(msg);
-            return Some(finish(
-                Category::Database,
-                format!("Database: {kind}"),
-                None,
-                vec![],
-                detail,
-            ));
-        }
+    if let Some(m) = DB.find(msg)
+        && (is_error_level || ev.level.is_none() || ev.level == Some(Level::Warn))
+    {
+        let kind = m.as_str().to_owned();
+        let detail = template(msg);
+        return Some(finish(
+            Category::Database,
+            format!("Database: {kind}"),
+            None,
+            vec![],
+            detail,
+        ));
     }
     let timeout = TIMEOUT.is_match(msg)
         && (is_error_level

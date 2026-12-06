@@ -3363,6 +3363,7 @@ dependencies = [
  "aws-sdk-cloudwatchlogs",
  "aws-sdk-sts",
  "futures",
+ "secrecy",
  "serde",
  "serde_json",
  "stratadb-evidence-sources",

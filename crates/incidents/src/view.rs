@@ -187,35 +187,36 @@ impl ResultSet {
     fn matches(&self, idx: usize, f: &PageFilter) -> bool {
         let e = &self.events[idx];
         let t = self.tags[idx];
-        if let Some(inc) = &f.incident {
-            if t.incident.map(|x| format!("{x:016x}")).as_deref() != Some(inc.as_str()) {
-                return false;
-            }
+        if let Some(inc) = &f.incident
+            && t.incident.map(|x| format!("{x:016x}")).as_deref() != Some(inc.as_str())
+        {
+            return false;
         }
-        if let Some(p) = &f.pattern {
-            if t.pattern.map(|x| format!("{x:016x}")).as_deref() != Some(p.as_str()) {
-                return false;
-            }
+        if let Some(p) = &f.pattern
+            && t.pattern.map(|x| format!("{x:016x}")).as_deref() != Some(p.as_str())
+        {
+            return false;
         }
-        if let Some(v) = f.id_value.as_deref().filter(|v| !v.is_empty()) {
-            if !e.ids.iter().any(|i| i.value == v) && !e.message.contains(v) {
-                return false;
-            }
+        if let Some(v) = f.id_value.as_deref().filter(|v| !v.is_empty())
+            && !e.ids.iter().any(|i| i.value == v)
+            && !e.message.contains(v)
+        {
+            return false;
         }
-        if let Some(min) = f.min_level {
-            if !e.level.is_some_and(|l| l >= min) {
-                return false;
-            }
+        if let Some(min) = f.min_level
+            && !e.level.is_some_and(|l| l >= min)
+        {
+            return false;
         }
-        if let Some(s) = f.stream.as_deref().filter(|s| !s.is_empty()) {
-            if e.stream != s {
-                return false;
-            }
+        if let Some(s) = f.stream.as_deref().filter(|s| !s.is_empty())
+            && e.stream != s
+        {
+            return false;
         }
-        if let Some(t) = f.text.as_deref().filter(|t| !t.is_empty()) {
-            if !e.message.to_lowercase().contains(&t.to_lowercase()) {
-                return false;
-            }
+        if let Some(t) = f.text.as_deref().filter(|t| !t.is_empty())
+            && !e.message.to_lowercase().contains(&t.to_lowercase())
+        {
+            return false;
         }
         true
     }
