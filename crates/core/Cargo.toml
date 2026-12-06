@@ -1,6 +1,6 @@
 [package]
-name = "stratadb-core"
-description = "Core types for StrataDB: claims, evidence, confidence, errors."
+name = "strata-core"
+description = "Core types for Strata: claims, evidence, confidence, errors."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

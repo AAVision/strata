@@ -10,7 +10,7 @@ pub enum StoreError {
     Config(String),
     #[error(
         "store schema version {found} is newer than this build supports ({supported}); \
-         upgrade StrataDB"
+         upgrade Strata"
     )]
     NewerSchema { found: i64, supported: i64 },
     #[error("writer thread has stopped")]

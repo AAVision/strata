@@ -1,9 +1,9 @@
-//! `stratadb-fixtures`: load the synthetic messy database into a LOCAL fixture
+//! `strata-fixtures`: load the synthetic messy database into a LOCAL fixture
 //! database and write `ground_truth.json`.
 //!
 //! This is the only program in the repository that writes to a database. It
 //! refuses any host other than localhost and any database whose name does not
-//! start with `stratadb_fixture`.
+//! start with `strata_fixture`.
 #![forbid(unsafe_code)]
 #![allow(clippy::print_stdout)]
 
@@ -14,17 +14,17 @@ use std::str::FromStr;
 use clap::Parser;
 use sqlx::Connection;
 use sqlx::postgres::{PgConnectOptions, PgConnection};
-use stratadb_fixtures::generate::{Counts, GenStats, Size, TABLES, TableStream};
-use stratadb_fixtures::{safety, truth};
+use strata_fixtures::generate::{Counts, GenStats, Size, TABLES, TableStream};
+use strata_fixtures::{safety, truth};
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "stratadb-fixtures",
+    name = "strata-fixtures",
     about = "Generate the synthetic fixture database (local only)"
 )]
 struct Args {
-    /// Fixture database URL, e.g. postgres://stratadb_gen:stratadb_gen@localhost:54329/stratadb_fixture
-    #[arg(long, env = "STRATADB_FIXTURE_URL")]
+    /// Fixture database URL, e.g. postgres://strata_gen:strata_gen@localhost:54329/strata_fixture
+    #[arg(long, env = "STRATA_FIXTURE_URL")]
     url: Option<String>,
     #[arg(long, value_enum, default_value = "xs")]
     size: Size,
@@ -36,6 +36,13 @@ struct Args {
     /// Generate in memory and write only the ground truth; no database is touched.
     #[arg(long)]
     dry_run: bool,
+    /// Also write synthetic application logs referencing fixture rows (app.log) and
+    /// their per-line truth (logs_truth.json) into this directory. No database needed.
+    #[arg(long)]
+    logs: Option<PathBuf>,
+    /// Lines in app.log.
+    #[arg(long, default_value_t = 20_000)]
+    log_lines: u64,
 }
 
 const DDL: &str = r#"
@@ -78,8 +85,8 @@ CREATE INDEX payments_created_at_idx ON shop.payments (created_at);
 CREATE INDEX events_created_at_idx ON shop.events (created_at);
 CREATE INDEX audit_log_created_at_idx ON shop.audit_log (created_at);
 -- Deliberately NO index on shop.order_items(order_id): exercises FK-unindexed detection.
-GRANT USAGE ON SCHEMA shop TO stratadb_ro;
-GRANT SELECT ON ALL TABLES IN SCHEMA shop TO stratadb_ro;
+GRANT USAGE ON SCHEMA shop TO strata_ro;
+GRANT SELECT ON ALL TABLES IN SCHEMA shop TO strata_ro;
 ANALYZE;
 "#;
 
@@ -130,7 +137,7 @@ async fn load(url: &str, seed: u64, size: Size) -> Result<GenStats, Box<dyn std:
         let n = copy.finish().await?;
         println!("  {table:<12} {n:>12} rows");
     }
-    println!("adding constraints and indexes, granting SELECT to stratadb_ro, running ANALYZE");
+    println!("adding constraints and indexes, granting SELECT to strata_ro, running ANALYZE");
     sqlx::raw_sql(POST_LOAD).execute(&mut conn).await?;
     conn.close().await?;
     Ok(stats)
@@ -138,13 +145,40 @@ async fn load(url: &str, seed: u64, size: Size) -> Result<GenStats, Box<dyn std:
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
-    let args = Args::parse();
+    let mut args = Args::parse();
+    if args.url.is_none() {
+        // Name used before the rename from StrataDB.
+        args.url = std::env::var("STRATADB_FIXTURE_URL").ok();
+    }
+    if let Some(dir) = &args.logs {
+        let (text, truth) = strata_fixtures::logs::generate(args.seed, args.size, args.log_lines);
+        let res = std::fs::create_dir_all(dir)
+            .and_then(|()| std::fs::write(dir.join("app.log"), text))
+            .and_then(|()| {
+                std::fs::write(
+                    dir.join("logs_truth.json"),
+                    serde_json::to_string(&truth).unwrap_or_default(),
+                )
+            });
+        if let Err(e) = res {
+            eprintln!("error writing logs: {e}");
+            return ExitCode::FAILURE;
+        }
+        println!(
+            "wrote {} ({} lines) and logs_truth.json",
+            dir.join("app.log").display(),
+            truth.lines
+        );
+        if args.url.is_none() && !args.dry_run {
+            return ExitCode::SUCCESS;
+        }
+    }
     let stats = if args.dry_run {
         println!("dry run: generating in memory only (no database is touched)");
         generate_all(args.seed, args.size)
     } else {
         let Some(url) = args.url.as_deref() else {
-            eprintln!("error: --url (or STRATADB_FIXTURE_URL) is required unless --dry-run");
+            eprintln!("error: --url (or STRATA_FIXTURE_URL) is required unless --dry-run");
             return ExitCode::from(2);
         };
         match load(url, args.seed, args.size).await {

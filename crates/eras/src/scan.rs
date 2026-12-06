@@ -414,7 +414,7 @@ impl Boundary {
         if !self.gradual {
             self.gradual = true;
             self.confidence = (self.confidence - 0.1).max(0.0);
-            self.band = stratadb_core::Confidence::clamped(self.confidence).band();
+            self.band = strata_core::Confidence::clamped(self.confidence).band();
         }
     }
 }

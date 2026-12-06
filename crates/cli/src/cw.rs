@@ -1,16 +1,16 @@
-//! `stratadb cw …`: CloudWatch from the terminal. Read-only; Insights needs --yes.
+//! `strata cw …`: CloudWatch from the terminal. Read-only; Insights needs --yes.
 
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use clap::{Args, Subcommand};
-use stratadb_evidence_sources::redact::redact;
-use stratadb_evidence_sources::{
+use strata_evidence_sources::redact::redact;
+use strata_evidence_sources::{
     CommonFilter, Completeness, EvidenceSource, Level, QueryRequest, TimeRange,
 };
-use stratadb_incidents::{PageFilter, ResultSet};
-use stratadb_source_cloudwatch::config::{connect, options_from_env};
-use stratadb_source_cloudwatch::{
+use strata_incidents::{PageFilter, ResultSet};
+use strata_source_cloudwatch::config::{connect, options_from_env};
+use strata_source_cloudwatch::{
     CloudWatchSource, CwSourceConfig, InsightsPricing, discover, estimate_insights_cost, insights,
     profiles,
 };
@@ -124,18 +124,18 @@ pub fn parse_since(s: &str) -> Result<i64, CliError> {
     Ok(n * mult)
 }
 
-async fn api(t: &Target) -> Result<stratadb_source_cloudwatch::api::Api, CliError> {
+async fn api(t: &Target) -> Result<strata_source_cloudwatch::api::Api, CliError> {
     let cfg = CwSourceConfig {
         name: "cli".into(),
         profile: t.profile.clone(),
         region: t.region.clone(),
         role_arn: t.role_arn.clone(),
-        credentials: stratadb_source_cloudwatch::config::CredentialMode::Chain,
+        credentials: strata_source_cloudwatch::config::CredentialMode::Chain,
     };
     let opts = options_from_env();
     if let Some(url) = &opts.endpoint_url {
         eprintln!(
-            "note: STRATADB_CW_ENDPOINT is set; using the local mock at {url} (synthetic data)"
+            "note: STRATA_CW_ENDPOINT is set; using the local mock at {url} (synthetic data)"
         );
     }
     connect(&cfg, &opts).await.map_err(CliError::Usage)
@@ -249,8 +249,7 @@ pub async fn run(cmd: CwCommand) -> Result<ExitCode, CliError> {
                 max_api_calls: 2_000,
                 max_duration_ms: 120_000,
             };
-            let (tx, mut rx) =
-                tokio::sync::mpsc::channel::<stratadb_evidence_sources::EventBatch>(8);
+            let (tx, mut rx) = tokio::sync::mpsc::channel::<strata_evidence_sources::EventBatch>(8);
             let consumer = async move {
                 let mut v = Vec::new();
                 while let Some(b) = rx.recv().await {

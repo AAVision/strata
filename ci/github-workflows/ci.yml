@@ -59,24 +59,24 @@ jobs:
       postgres:
         image: postgres:${{ matrix.pg }}
         env:
-          POSTGRES_USER: stratadb_gen
-          POSTGRES_PASSWORD: stratadb_gen
-          POSTGRES_DB: stratadb_fixture
+          POSTGRES_USER: strata_gen
+          POSTGRES_PASSWORD: strata_gen
+          POSTGRES_DB: strata_fixture
         ports: ["54329:5432"]
         options: >-
-          --health-cmd "pg_isready -U stratadb_gen -d stratadb_fixture"
+          --health-cmd "pg_isready -U strata_gen -d strata_fixture"
           --health-interval 2s --health-timeout 3s --health-retries 30
     env:
-      STRATADB_FIXTURE_URL: postgres://stratadb_gen:stratadb_gen@localhost:54329/stratadb_fixture
-      STRATADB_TEST_PG_URL: postgres://stratadb_ro:stratadb_ro@localhost:54329/stratadb_fixture
+      STRATA_FIXTURE_URL: postgres://strata_gen:strata_gen@localhost:54329/strata_fixture
+      STRATA_TEST_PG_URL: postgres://strata_ro:strata_ro@localhost:54329/strata_fixture
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Create read-only role
-        run: PGPASSWORD=stratadb_gen psql -h localhost -p 54329 -U stratadb_gen -d stratadb_fixture -f fixtures/docker/init-roles.sql
+        run: PGPASSWORD=strata_gen psql -h localhost -p 54329 -U strata_gen -d strata_fixture -f fixtures/docker/init-roles.sql
       - name: Load XS fixture
-        run: cargo run -p stratadb-fixtures --release -- --size xs --seed 42
+        run: cargo run -p strata-fixtures --release -- --size xs --seed 42
       - name: Integration tests
         run: cargo test --workspace -- --ignored
 

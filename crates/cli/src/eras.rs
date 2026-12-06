@@ -1,17 +1,17 @@
-//! `stratadb eras` (scan a database) and `stratadb eval` (score against ground truth).
+//! `strata eras` (scan a database) and `strata eval` (score against ground truth).
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Args, ValueEnum};
-use stratadb_eras::eval::{Truth, evaluate, markdown};
-use stratadb_eras::report::html;
-use stratadb_eras::{DbScan, DetectParams, EraReport, ScanOptions, Sensitivity, ValueHasher};
-use stratadb_fixtures::generate::Size;
-use stratadb_pg_connector::SessionLimits;
-use stratadb_pg_connector::explain::CostPolicy;
-use stratadb_profiler::schema::DiscoverOptions;
-use stratadb_store::{Store, repo};
+use strata_eras::eval::{Truth, evaluate, markdown};
+use strata_eras::report::html;
+use strata_eras::{DbScan, DetectParams, EraReport, ScanOptions, Sensitivity, ValueHasher};
+use strata_fixtures::generate::Size;
+use strata_pg_connector::SessionLimits;
+use strata_pg_connector::explain::CostPolicy;
+use strata_profiler::schema::DiscoverOptions;
+use strata_store::{Store, repo};
 
 use crate::commands::{CliError, open_pool};
 
@@ -65,7 +65,7 @@ pub struct ErasArgs {
 }
 
 fn value_hasher() -> (ValueHasher, Option<String>) {
-    match stratadb_store::secrets::value_hash_key().and_then(|k| ValueHasher::from_hex(&k)) {
+    match strata_store::secrets::value_hash_key().and_then(|k| ValueHasher::from_hex(&k)) {
         Some(h) => (h, None),
         None => (
             ValueHasher::ephemeral(),
@@ -150,7 +150,7 @@ fn write_outputs(
 
 pub async fn eras(store: &Store, a: ErasArgs, limits: SessionLimits) -> Result<ExitCode, CliError> {
     let (rec, pool) = open_pool(store, &a.name, limits).await?;
-    let snap = stratadb_profiler::discover(&pool, DiscoverOptions::default()).await?;
+    let snap = strata_profiler::discover(&pool, DiscoverOptions::default()).await?;
     let axis_overrides = a
         .axis
         .iter()
@@ -182,8 +182,8 @@ pub async fn eras(store: &Store, a: ErasArgs, limits: SessionLimits) -> Result<E
         fault_tolerance_us: None,
     };
     let (hasher, hasher_note) = value_hasher();
-    let on_event = |e: stratadb_eras::ScanEvent| {
-        if let stratadb_eras::ScanEvent::TableStarted {
+    let on_event = |e: strata_eras::ScanEvent| {
+        if let strata_eras::ScanEvent::TableStarted {
             table,
             index,
             total,
@@ -192,7 +192,7 @@ pub async fn eras(store: &Store, a: ErasArgs, limits: SessionLimits) -> Result<E
             eprintln!("[{}/{}] {table}", index + 1, total);
         }
     };
-    let mut report = stratadb_eras::scan_database(&pool, &snap, &opts, &hasher, None, &on_event)
+    let mut report = strata_eras::scan_database(&pool, &snap, &opts, &hasher, None, &on_event)
         .await
         .map_err(|e| CliError::Usage(e.to_string()))?;
     pool.close().await;
@@ -232,10 +232,10 @@ pub struct EvalArgs {
     /// Evaluate in memory against the generator (XS only; no database).
     #[arg(long, conflicts_with_all = ["conn", "truth"])]
     pub offline: bool,
-    /// Saved connection pointing at a fixture database loaded by stratadb-fixtures.
+    /// Saved connection pointing at a fixture database loaded by strata-fixtures.
     #[arg(long)]
     pub conn: Option<String>,
-    /// ground_truth.json written by stratadb-fixtures (required with --conn).
+    /// ground_truth.json written by strata-fixtures (required with --conn).
     #[arg(long, requires = "conn")]
     pub truth: Option<PathBuf>,
     /// Generator seeds for --offline (repeatable).
@@ -268,15 +268,15 @@ pub async fn eval(store: &Store, a: EvalArgs, limits: SessionLimits) -> Result<E
         for &seed in &a.seeds {
             for &s in &sens {
                 let (mut tables, stats) =
-                    stratadb_eras::fixture::generate(seed, Size::Xs).map_err(CliError::Usage)?;
-                let tf = stratadb_fixtures::truth::build(seed, Size::Xs, &stats);
+                    strata_eras::fixture::generate(seed, Size::Xs).map_err(CliError::Usage)?;
+                let tf = strata_fixtures::truth::build(seed, Size::Xs, &stats);
                 let truth: Truth = serde_json::from_value(serde_json::to_value(&tf)?)?;
                 let opts = ScanOptions {
                     params: DetectParams::for_sensitivity(s),
                     ..ScanOptions::default()
                 };
                 let report =
-                    stratadb_eras::scan_fixture(&mut tables, &opts, &ValueHasher::ephemeral())
+                    strata_eras::scan_fixture(&mut tables, &opts, &ValueHasher::ephemeral())
                         .await
                         .map_err(|e| CliError::Usage(e.to_string()))?;
                 results.push(evaluate(
@@ -303,7 +303,7 @@ pub async fn eval(store: &Store, a: EvalArgs, limits: SessionLimits) -> Result<E
                 .map_err(|e| CliError::Usage(format!("read {}: {e}", truth_path.display())))?,
         )?;
         let (rec, pool) = open_pool(store, conn, limits).await?;
-        let snap = stratadb_profiler::discover(&pool, DiscoverOptions::default()).await?;
+        let snap = strata_profiler::discover(&pool, DiscoverOptions::default()).await?;
         let (hasher, _) = value_hasher();
         for &s in &sens {
             let opts = DbScan {
@@ -322,7 +322,7 @@ pub async fn eval(store: &Store, a: EvalArgs, limits: SessionLimits) -> Result<E
                 source_label: format!("fixture connection '{}'", rec.name),
                 fault_tolerance_us: None,
             };
-            let report = stratadb_eras::scan_database(&pool, &snap, &opts, &hasher, None, &|_| {})
+            let report = strata_eras::scan_database(&pool, &snap, &opts, &hasher, None, &|_| {})
                 .await
                 .map_err(|e| CliError::Usage(e.to_string()))?;
             results.push(evaluate(

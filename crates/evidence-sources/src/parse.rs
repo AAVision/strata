@@ -178,6 +178,19 @@ fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
+static PREFIX_TS: LazyLock<Regex> = LazyLock::new(|| {
+    // 2024-01-02T03:04:05Z, 2024-01-02 03:04:05,123, [2024-01-02 03:04:05.123+00:00]
+    Regex::new(
+        r"^\[?(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})?)",
+    )
+    .expect("valid regex")
+});
+
+/// Timestamp at the start of a plain-text line (UTC assumed when no offset is given).
+pub fn prefix_ts(line: &str) -> Option<i64> {
+    parse_rfc3339(&PREFIX_TS.captures(line)?[1])
+}
+
 /// Parse one log line.
 pub fn parse_line(line: &str) -> Parsed {
     let trimmed = line.trim_start();
@@ -258,6 +271,23 @@ pub fn parse_line(line: &str) -> Parsed {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn line_prefix_timestamps() {
+        assert_eq!(
+            prefix_ts("2024-01-02T03:04:05Z INFO x"),
+            Some(1_704_164_645_000)
+        );
+        assert_eq!(
+            prefix_ts("2024-01-02 03:04:05,250 ERROR y"),
+            Some(1_704_164_645_250)
+        );
+        assert_eq!(
+            prefix_ts("[2024-01-02 05:04:05+02:00] z"),
+            Some(1_704_164_645_000)
+        );
+        assert_eq!(prefix_ts("no time here"), None);
+    }
 
     #[test]
     fn json_log() {

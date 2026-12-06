@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
-use stratadb_evidence_sources::{EvidenceEvent, IdKind, Level};
+use strata_evidence_sources::{EvidenceEvent, IdKind, Level};
 
 use crate::{Category, classify, fnv1a, template};
 
@@ -346,7 +346,7 @@ impl Analyzer {
 
 #[cfg(test)]
 mod tests {
-    use stratadb_evidence_sources::{ExtractedId, IdProvenance, RawRef, TsProvenance};
+    use strata_evidence_sources::{ExtractedId, IdProvenance, RawRef, TsProvenance};
 
     use super::*;
 
@@ -357,7 +357,7 @@ mod tests {
             timestamp_ms: ts,
             ts_provenance: TsProvenance::SourceTimestamp,
             ingestion_ms: None,
-            level: stratadb_evidence_sources::parse::parse_line(msg).level,
+            level: strata_evidence_sources::parse::parse_line(msg).level,
             message: msg.into(),
             truncated: false,
             fields: None,

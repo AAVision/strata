@@ -4,7 +4,7 @@
 //! the key value itself for serial axes.
 
 use serde::{Deserialize, Serialize};
-use stratadb_profiler::schema::Table;
+use strata_profiler::schema::Table;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -323,7 +323,7 @@ pub fn label(kind: AxisKind, v: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use stratadb_profiler::schema::{Column, Index};
+    use strata_profiler::schema::{Column, Index};
 
     fn col(name: &str, t: &str, nn: bool, def: Option<&str>) -> Column {
         Column {

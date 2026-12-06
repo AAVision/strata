@@ -1,6 +1,6 @@
 [package]
-name = "stratadb-cli"
-description = "StrataDB command-line interface."
+name = "strata-cli"
+description = "Strata command-line interface."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,20 +8,20 @@ publish.workspace = true
 rust-version.workspace = true
 
 [[bin]]
-name = "stratadb"
+name = "strata"
 path = "src/main.rs"
 
 [dependencies]
-stratadb-core.workspace = true
-stratadb-pg-connector.workspace = true
-stratadb-store.workspace = true
-stratadb-profiler.workspace = true
-stratadb-evidence-sources.workspace = true
-stratadb-incidents.workspace = true
-stratadb-source-cloudwatch.workspace = true
-stratadb-eras.workspace = true
-stratadb-seance.workspace = true
-stratadb-fixtures.workspace = true
+strata-core.workspace = true
+strata-pg-connector.workspace = true
+strata-store.workspace = true
+strata-profiler.workspace = true
+strata-evidence-sources.workspace = true
+strata-incidents.workspace = true
+strata-source-cloudwatch.workspace = true
+strata-eras.workspace = true
+strata-seance.workspace = true
+strata-fixtures.workspace = true
 tokio-util = "0.7"
 clap = { version = "4", features = ["derive", "env"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

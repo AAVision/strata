@@ -1,0 +1,27 @@
+[package]
+name = "strata-source-otel"
+description = "Evidence source: OpenTelemetry (OTLP/JSON logs and spans) from files, and an opt-in loopback-only receiver."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+strata-evidence-sources.workspace = true
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+futures = "0.3"
+tokio = { version = "1", features = ["rt", "sync", "net", "time"] }
+tokio-util = "0.7"
+# Minimal HTTP/1 server for the opt-in receiver (already in the tree via the AWS SDK).
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+
+[lints]
+workspace = true

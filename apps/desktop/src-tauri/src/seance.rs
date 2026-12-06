@@ -3,10 +3,10 @@
 //! never stored.
 
 use serde::Serialize;
-use stratadb_eras::{EraReport, ValueHasher};
-use stratadb_profiler::DiscoverOptions;
-use stratadb_seance::{Biography, Request};
-use stratadb_store::repo;
+use strata_eras::{EraReport, ValueHasher};
+use strata_profiler::DiscoverOptions;
+use strata_seance::{Biography, Request};
+use strata_store::repo;
 use tauri::State;
 
 use crate::error::CmdError;
@@ -22,9 +22,9 @@ async fn session(state: &State<'_, AppState>, id: &str) -> Result<Session, CmdEr
         .ok_or_else(|| CmdError::NotFound("session closed".into()))
 }
 
-fn map(e: stratadb_seance::SeanceError) -> CmdError {
+fn map(e: strata_seance::SeanceError) -> CmdError {
     match e {
-        stratadb_seance::SeanceError::Connector(c) => CmdError::Connector(c),
+        strata_seance::SeanceError::Connector(c) => CmdError::Connector(c),
         other => CmdError::Invalid(other.to_string()),
     }
 }
@@ -44,7 +44,7 @@ pub async fn seance_tables(
     session_id: String,
 ) -> Result<Vec<SeanceTable>, CmdError> {
     let s = session(&state, &session_id).await?;
-    let snap = stratadb_profiler::discover(&s.pool, DiscoverOptions::default()).await?;
+    let snap = strata_profiler::discover(&s.pool, DiscoverOptions::default()).await?;
     Ok(snap
         .tables
         .iter()
@@ -89,6 +89,7 @@ async fn latest_report(state: &State<'_, AppState>, conn: Option<String>) -> Opt
 #[tauri::command]
 pub async fn seance_summon(
     state: State<'_, AppState>,
+    logs: State<'_, crate::logs::LogsState>,
     session_id: String,
     table: String,
     pk: Vec<String>,
@@ -99,18 +100,25 @@ pub async fn seance_summon(
             "primary-key values must be given (each under 1000 characters)".into(),
         ));
     }
-    let snap = stratadb_profiler::discover(&s.pool, DiscoverOptions::default()).await?;
+    let snap = strata_profiler::discover(&s.pool, DiscoverOptions::default()).await?;
     let report = latest_report(&state, s.connection_id.clone()).await;
-    let hasher = stratadb_store::secrets::value_hash_key().and_then(|k| ValueHasher::from_hex(&k));
-    stratadb_seance::summon(
+    let hasher = strata_store::secrets::value_hash_key().and_then(|k| ValueHasher::from_hex(&k));
+    let mut bio = strata_seance::summon(
         &s.pool,
         &snap,
-        &Request::new(table, pk),
+        &Request::new(table.clone(), pk.clone()),
         report.as_ref(),
         hasher.as_ref(),
     )
     .await
-    .map_err(map)
+    .map_err(map)?;
+    if bio.found
+        && let [key] = pk.as_slice()
+    {
+        let m = crate::evidence::mentions(&logs, &table, key).await;
+        bio.attach_mentions(m, "entity id in open log result sets, mapped by table name");
+    }
+    Ok(bio)
 }
 
 #[tauri::command]
@@ -122,8 +130,8 @@ pub async fn seance_reveal(
     column: String,
 ) -> Result<Option<String>, CmdError> {
     let s = session(&state, &session_id).await?;
-    let snap = stratadb_profiler::discover(&s.pool, DiscoverOptions::default()).await?;
-    stratadb_seance::reveal(&s.pool, &snap, &table, &pk, &column)
+    let snap = strata_profiler::discover(&s.pool, DiscoverOptions::default()).await?;
+    strata_seance::reveal(&s.pool, &snap, &table, &pk, &column)
         .await
         .map_err(map)
 }

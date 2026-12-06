@@ -1,5 +1,5 @@
 [package]
-name = "stratadb-cw-mock"
+name = "strata-cw-mock"
 description = "Local mock of the CloudWatch Logs + STS APIs with synthetic, deterministic logs. For testing the viewer without AWS."
 version.workspace = true
 edition.workspace = true

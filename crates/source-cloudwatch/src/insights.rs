@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use aws_sdk_cloudwatchlogs::types::QueryStatus;
 use serde::Serialize;
-use stratadb_evidence_sources::{SourceError, TimeRange};
+use strata_evidence_sources::{SourceError, TimeRange};
 use tokio_util::sync::CancellationToken;
 
 use crate::api::Api;

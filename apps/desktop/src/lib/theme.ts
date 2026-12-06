@@ -1,5 +1,5 @@
 export type Theme = "light" | "dark" | "system";
-const KEY = "stratadb.theme";
+const KEY = "strata.theme";
 
 export function loadTheme(): Theme {
   try {

@@ -27,4 +27,4 @@ jobs:
           git checkout ${{ github.event.pull_request.head.sha }}
           cargo bench --workspace --bench '*'
       - name: Compare
-        run: cargo run -p stratadb-bench --release -- compare --baseline base --threshold-pct 10
+        run: cargo run -p strata-bench --release -- compare --baseline base --threshold-pct 10

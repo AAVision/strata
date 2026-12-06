@@ -211,7 +211,7 @@ export function SourceView({ source, mock, onDeleted }: { source: Source; mock: 
           read-only
         </Badge>
         {mock && (
-          <Badge tone="warn" className="shrink-0 whitespace-nowrap" title={`STRATADB_CW_ENDPOINT=${mock}`}>
+          <Badge tone="warn" className="shrink-0 whitespace-nowrap" title={`STRATA_CW_ENDPOINT=${mock}`}>
             mock endpoint · synthetic data
           </Badge>
         )}

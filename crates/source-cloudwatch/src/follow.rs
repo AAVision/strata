@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use serde::Serialize;
-use stratadb_evidence_sources::{EvidenceEvent, SourceError};
+use strata_evidence_sources::{EvidenceEvent, SourceError};
 
 use crate::api::Api;
 use crate::query::{PAGE_LIMIT, to_event};
@@ -156,7 +156,7 @@ impl Follower {
 
 #[cfg(test)]
 mod tests {
-    use stratadb_evidence_sources::{RawRef, TsProvenance};
+    use strata_evidence_sources::{RawRef, TsProvenance};
 
     use super::*;
 

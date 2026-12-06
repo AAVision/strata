@@ -1,11 +1,11 @@
 use std::process::ExitCode;
 
 use secrecy::{ExposeSecret, SecretString};
-use stratadb_pg_connector::doctor::{LayerState, SafetyReport};
-use stratadb_pg_connector::{ConnectionConfig, ReadOnlyPool, SessionLimits, SslMode};
-use stratadb_profiler::DiscoverOptions;
-use stratadb_store::Store;
-use stratadb_store::repo::{self, ConnectionRecord};
+use strata_pg_connector::doctor::{LayerState, SafetyReport};
+use strata_pg_connector::{ConnectionConfig, ReadOnlyPool, SessionLimits, SslMode};
+use strata_profiler::DiscoverOptions;
+use strata_store::Store;
+use strata_store::repo::{self, ConnectionRecord};
 use thiserror::Error;
 
 use crate::credentials;
@@ -15,17 +15,17 @@ pub enum CliError {
     #[error("{0}")]
     Usage(String),
     #[error(transparent)]
-    Store(#[from] stratadb_store::StoreError),
+    Store(#[from] strata_store::StoreError),
     #[error(transparent)]
-    Connector(#[from] stratadb_pg_connector::ConnectorError),
+    Connector(#[from] strata_pg_connector::ConnectorError),
     #[error(transparent)]
-    Profiler(#[from] stratadb_profiler::ProfilerError),
+    Profiler(#[from] strata_profiler::ProfilerError),
     #[error(transparent)]
     Json(#[from] serde_json::Error),
 }
 
 pub fn guard(sql: &str) -> Result<ExitCode, CliError> {
-    match stratadb_pg_connector::guard::check(sql) {
+    match strata_pg_connector::guard::check(sql) {
         Ok(()) => {
             println!("ACCEPTED: single read-only statement, all functions on the allow-list");
             Ok(ExitCode::SUCCESS)
@@ -60,7 +60,7 @@ pub fn conn_add_url(
     url: &str,
     ask_password: bool,
 ) -> Result<ExitCode, CliError> {
-    let parsed = stratadb_pg_connector::parse_postgres_url(url)?;
+    let parsed = strata_pg_connector::parse_postgres_url(url)?;
     let c = NewConn {
         name: name.to_owned(),
         host: parsed.config.host,
@@ -110,7 +110,7 @@ fn save_with_password(
 
     let mut keyring_ref = None;
     if let Some(pw) = password {
-        if stratadb_store::secrets::store(&id, pw.expose_secret()) {
+        if strata_store::secrets::store(&id, pw.expose_secret()) {
             keyring_ref = Some(id.clone());
         } else {
             eprintln!(
@@ -147,7 +147,7 @@ pub fn conn_list(store: &Store, json: bool) -> Result<ExitCode, CliError> {
     if json {
         println!("{}", serde_json::to_string_pretty(&list)?);
     } else if list.is_empty() {
-        println!("no saved connections (add one with `stratadb conn add`)");
+        println!("no saved connections (add one with `strata conn add`)");
     } else {
         for r in list {
             println!(
@@ -176,7 +176,7 @@ pub fn conn_remove(store: &Store, name: &str) -> Result<ExitCode, CliError> {
         return Err(CliError::Usage(format!("no connection named '{name}'")));
     };
     if let Some(r) = &rec.keyring_ref {
-        stratadb_store::secrets::delete(r);
+        strata_store::secrets::delete(r);
     }
     let n = name.to_owned();
     store.write(move |c| repo::delete_connection(c, &n))?;
@@ -194,7 +194,7 @@ pub(crate) async fn open_pool(
         .read(move |c| repo::get_connection(c, &n))?
         .ok_or_else(|| {
             CliError::Usage(format!(
-                "no connection named '{name}' (see `stratadb conn list`)"
+                "no connection named '{name}' (see `strata conn list`)"
             ))
         })?;
     let cfg = ConnectionConfig {
@@ -206,7 +206,7 @@ pub(crate) async fn open_pool(
         ssl_root_cert: rec.ssl_root_cert.clone(),
     };
     let password: Option<SecretString> = match &rec.keyring_ref {
-        Some(r) => stratadb_store::secrets::load(r).map(SecretString::from),
+        Some(r) => strata_store::secrets::load(r).map(SecretString::from),
         None if std::env::var_os("PGPASSWORD").is_some() => None, // SQLx reads it
         None => credentials::prompt(&format!(
             "Password for {}@{} (empty = use ~/.pgpass): ",
@@ -220,7 +220,7 @@ pub(crate) async fn open_pool(
 
 fn print_report(rec: &ConnectionRecord, r: &SafetyReport) {
     println!(
-        "StrataDB safety report: {}@{}:{}/{}",
+        "Strata safety report: {}@{}:{}/{}",
         r.role, rec.host, rec.port, r.database
     );
     println!(
@@ -261,7 +261,7 @@ pub async fn doctor(
     json: bool,
 ) -> Result<ExitCode, CliError> {
     let (rec, pool) = open_pool(store, name, limits).await?;
-    let report = stratadb_pg_connector::doctor::doctor(&pool).await?;
+    let report = strata_pg_connector::doctor::doctor(&pool).await?;
     pool.close().await;
     let fp = format!("{}:{}", report.database, report.server_version_num);
     let id = rec.id.clone();
@@ -289,7 +289,7 @@ pub async fn schema(
     max_tables: i64,
 ) -> Result<ExitCode, CliError> {
     let (rec, pool) = open_pool(store, name, limits).await?;
-    let snap = stratadb_profiler::discover(&pool, DiscoverOptions { max_tables }).await?;
+    let snap = strata_profiler::discover(&pool, DiscoverOptions { max_tables }).await?;
     pool.close().await;
     if save {
         let payload = serde_json::to_string(&snap)?;

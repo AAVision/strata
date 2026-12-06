@@ -1,4 +1,4 @@
--- StrataDB local store, migration 1.
+-- Strata local store, migration 1.
 -- Rule: no raw row values. Only identifiers, aggregates, hashes and catalog metadata.
 
 CREATE TABLE connections (

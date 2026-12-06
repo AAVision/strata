@@ -1,16 +1,16 @@
 //! End-to-end: generator XS fixture (in memory) → era engine → ground truth.
 //! Thresholds here are regression floors, not the published numbers
-//! (those come from `stratadb eval --offline` and live in docs/performance).
+//! (those come from `strata eval --offline` and live in docs/performance).
 
-use stratadb_eras::eval::{Truth, evaluate};
-use stratadb_eras::{DetectParams, ScanOptions, Sensitivity, ValueHasher, fixture, scan_fixture};
-use stratadb_fixtures::generate::Size;
+use strata_eras::eval::{Truth, evaluate};
+use strata_eras::{DetectParams, ScanOptions, Sensitivity, ValueHasher, fixture, scan_fixture};
+use strata_fixtures::generate::Size;
 
 #[tokio::test]
 async fn xs_fixture_against_ground_truth() {
     let seed = 42;
     let (mut tables, stats) = fixture::generate(seed, Size::Xs).expect("generate");
-    let truth_full = stratadb_fixtures::truth::build(seed, Size::Xs, &stats);
+    let truth_full = strata_fixtures::truth::build(seed, Size::Xs, &stats);
     let truth: Truth =
         serde_json::from_value(serde_json::to_value(&truth_full).expect("json")).expect("truth");
     let opts = ScanOptions {

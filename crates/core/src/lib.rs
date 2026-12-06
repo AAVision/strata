@@ -1,4 +1,4 @@
-//! Core types shared by every StrataDB crate.
+//! Core types shared by every Strata crate.
 //!
 //! The central idea: nothing the engine says is a bare fact. Every output is a
 //! [`Claim`] tagged [`Status::Observed`] or [`Status::Inferred`], with a
@@ -7,6 +7,7 @@
 
 pub mod claim;
 pub mod confidence;
+pub mod env;
 pub mod error;
 pub mod limits;
 

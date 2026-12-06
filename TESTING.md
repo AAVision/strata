@@ -1,4 +1,4 @@
-# How to test StrataDB
+# How to test Strata
 
 This guide is for **you, the maintainer**. It covers the manual tests against a real PostgreSQL database and real AWS CloudWatch. It is updated at the end of every phase. A section marked *(planned)* describes commands that don't exist yet. Their exact names may change, and the phase report will say so.
 
@@ -66,9 +66,9 @@ Expected: all four succeed. `cargo test` prints a summary with N passed and M ig
 docker compose -f fixtures/docker-compose.yml up -d
 
 # Load the XS dataset (~240k rows, 7 tables in schema "shop", 11 injected defects).
-# The generator refuses to run unless the host is local AND the database name starts with "stratadb_fixture".
-cargo run -p stratadb-fixtures --release -- \
-  --url postgres://stratadb_gen:stratadb_gen@localhost:54329/stratadb_fixture \
+# The generator refuses to run unless the host is local AND the database name starts with "strata_fixture".
+cargo run -p strata-fixtures --release -- \
+  --url postgres://strata_gen:strata_gen@localhost:54329/strata_fixture \
   --size xs --seed 42
 ```
 
@@ -76,7 +76,7 @@ Expected: one line per table with its row count, then `ground truth: fixtures/ou
 
 You can preview the ground truth without touching any database:
 ```bash
-cargo run -p stratadb-fixtures --release -- --dry-run --ground-truth /tmp/gt.json
+cargo run -p strata-fixtures --release -- --dry-run --ground-truth /tmp/gt.json
 ```
 
 Sizes: `xs` (~240k rows) and `s` (~10M rows, a few GB). **Don't** use `m` unless you decide to.
@@ -94,12 +94,12 @@ docker compose -f fixtures/docker-compose.yml --profile all down -v
 ### 4.2 Integration tests against the fixture
 
 ```bash
-export STRATADB_TEST_PG_URL=postgres://stratadb_ro:stratadb_ro@localhost:54329/stratadb_fixture
+export STRATA_TEST_PG_URL=postgres://strata_ro:strata_ro@localhost:54329/strata_fixture
 cargo test --workspace -- --ignored
 ```
 
-Expected: `5 passed` across `stratadb-pg-connector` (4) and `stratadb-profiler` (1). They prove:
-- `session_is_read_only_with_timeouts`: every transaction is READ ONLY, with statement_timeout 30s, lock_timeout 2s and application_name `stratadb`;
+Expected: `5 passed` across `strata-pg-connector` (4) and `strata-profiler` (1). They prove:
+- `session_is_read_only_with_timeouts`: every transaction is READ ONLY, with statement_timeout 30s, lock_timeout 2s and application_name `strata`;
 - `server_rejects_writes_even_without_the_guard`: `CREATE TABLE`, `CREATE TEMP TABLE` and `CREATE SEQUENCE` fail with SQLSTATE `25006` even when the SQL guard is bypassed;
 - `cannot_switch_transaction_to_read_write`: a running transaction can't be switched to read-write;
 - `statement_timeout_is_enforced`: a 2 s `pg_sleep` is cancelled by a 200 ms timeout;
@@ -110,31 +110,31 @@ If any fail, send me the full output.
 ### 4.3 Manual checks with the CLI
 
 ```bash
-cargo build --release -p stratadb-cli
-alias stratadb=./target/release/stratadb
+cargo build --release -p strata-cli
+alias strata=./target/release/strata
 
 # Save a connection from a URL (a password in the URL goes to the Keychain; the URL is not stored):
-#   STRATADB_URL='postgres://stratadb_ro:stratadb_ro@localhost:54329/stratadb_fixture?sslmode=disable' stratadb conn add fixture
-# Or with fields. You'll be asked for the password (type: stratadb_ro);
+#   STRATA_URL='postgres://strata_ro:strata_ro@localhost:54329/strata_fixture?sslmode=disable' strata conn add fixture
+# Or with fields. You'll be asked for the password (type: strata_ro);
 # it goes to the macOS Keychain, never to a file. macOS may ask you to allow access.
-stratadb conn add fixture --host localhost --port 54329 --db stratadb_fixture --user stratadb_ro --sslmode disable
-stratadb conn list
+strata conn add fixture --host localhost --port 54329 --db strata_fixture --user strata_ro --sslmode disable
+strata conn list
 
 # Safety report
-stratadb doctor fixture
-stratadb doctor fixture --json
+strata doctor fixture
+strata doctor fixture --json
 
 # Schema discovery (saved to the local store unless --no-save)
-stratadb schema fixture
-stratadb schema fixture --json > /tmp/schema.json
+strata schema fixture
+strata schema fixture --json > /tmp/schema.json
 
 # The SQL guard, offline (nothing is sent anywhere)
-stratadb guard "SELECT count(*) FROM shop.orders"
-stratadb guard "SELECT 1; DROP TABLE shop.orders"
-stratadb guard "SELECT pg_terminate_backend(1)"
+strata guard "SELECT count(*) FROM shop.orders"
+strata guard "SELECT 1; DROP TABLE shop.orders"
+strata guard "SELECT pg_terminate_backend(1)"
 
 # Where the local store lives
-stratadb store-path
+strata store-path
 ```
 
 What to expect:
@@ -142,18 +142,18 @@ What to expect:
 - `schema`: 7 tables under `shop.`. `shop.order_items` shows `1` in the "fk no index" column, which is deliberate.
 - `guard`: the first statement prints `ACCEPTED` (exit 0); the other two print `REJECTED` with a reason (exit 2).
 
-Try `stratadb doctor` with the owner account too, to see the warnings fire:
+Try `strata doctor` with the owner account too, to see the warnings fire:
 ```bash
-stratadb conn add fixture-owner --host localhost --port 54329 --db stratadb_fixture --user stratadb_gen --sslmode disable
-stratadb doctor fixture-owner      # expect [WARN] on "1 role privileges" and exit code 3
+strata conn add fixture-owner --host localhost --port 54329 --db strata_fixture --user strata_gen --sslmode disable
+strata doctor fixture-owner      # expect [WARN] on "1 role privileges" and exit code 3
 ```
-Even as the owner, every StrataDB session is still read-only (layers 2–4).
+Even as the owner, every Strata session is still read-only (layers 2–4).
 
 ### 4.3a Memory and speed of the local store (no database needed)
 
 ```bash
-/usr/bin/time -l cargo run -q -p stratadb-bench --release -- store-insert --rows 200000
-/usr/bin/time -l cargo run -q -p stratadb-bench --release -- store-insert --rows 2000000
+/usr/bin/time -l cargo run -q -p strata-bench --release -- store-insert --rows 200000
+/usr/bin/time -l cargo run -q -p strata-bench --release -- store-insert --rows 2000000
 ```
 Compare "maximum resident set size" between the two runs; it should stay roughly flat. Paste both outputs to me.
 
@@ -162,21 +162,21 @@ Compare "maximum resident set size" between the two runs; it should stay roughly
 First, without any database (this is what I ran; it should match `docs/performance/eras-eval-2026-12-06.md`):
 
 ```bash
-cargo run -p stratadb-cli --release -- eval --offline --seed 1 --seed 7 --seed 42 --seed 1234 --seed 99999 \
+cargo run -p strata-cli --release -- eval --offline --seed 1 --seed 7 --seed 42 --seed 1234 --seed 99999 \
   --markdown /tmp/eval.md --html /tmp/eras-offline.html
 open /tmp/eras-offline.html
 ```
 
-Then against the fixture database you loaded in §4.1 (assumes a saved connection named `fixture` for the `stratadb_ro` role, §4.2):
+Then against the fixture database you loaded in §4.1 (assumes a saved connection named `fixture` for the `strata_ro` role, §4.2):
 
 ```bash
 # Same scoring, but every sample now comes from PostgreSQL through the read-only session
-cargo run -p stratadb-cli --release -- eval --conn fixture --truth fixtures/out/ground_truth.json \
+cargo run -p strata-cli --release -- eval --conn fixture --truth fixtures/out/ground_truth.json \
   --markdown /tmp/eval-db.md --html /tmp/eras-db.html
 
 # Plain era scan of one table, then all tables
-cargo run -p stratadb-cli --release -- eras fixture --table shop.orders
-cargo run -p stratadb-cli --release -- eras fixture --html /tmp/eras.html --json /tmp/eras.json
+cargo run -p strata-cli --release -- eras fixture --table shop.orders
+cargo run -p strata-cli --release -- eras fixture --html /tmp/eras.html --json /tmp/eras.json
 ```
 
 What to expect: 9 era-detectable defects (D1–D9; D10 partial writes and D11 orphans are relationship checks, reported as out of scope), boundaries in customers, orders, payments, events and sessions, none in audit_log (the control table), and one cross-table fault on 2022-07-01 (orders + payments). The DB run differs from the offline run in one way you may notice: windows come from `pg_stats` histograms (the report says so), so boundaries can land in slightly different windows.
@@ -189,12 +189,12 @@ Run a Dig Site scan first (§4.4) so Séance can place the row in its eras, then
 
 ```bash
 # An order: customer parent, payment child (indexed), order_items NOT checked (no index on order_items.order_id)
-cargo run -p stratadb-cli --release -- seance fixture shop.orders 123
+cargo run -p strata-cli --release -- seance fixture shop.orders 123
 # An order inside the partial-write window (2023-10-01..15): pick one from ground_truth.json → D10 affected_order_ids
-cargo run -p stratadb-cli --release -- seance fixture shop.orders <id from D10>
+cargo run -p strata-cli --release -- seance fixture shop.orders <id from D10>
 # A session after the device change (UUIDv7 key)
-cargo run -p stratadb-cli --release -- seance fixture shop.sessions <an id from: SELECT id FROM shop.sessions ORDER BY id DESC LIMIT 1>
-cargo run -p stratadb-cli --release -- seance fixture shop.orders 123 --json > bio.json
+cargo run -p strata-cli --release -- seance fixture shop.sessions <an id from: SELECT id FROM shop.sessions ORDER BY id DESC LIMIT 1>
+cargo run -p strata-cli --release -- seance fixture shop.orders 123 --json > bio.json
 ```
 
 What to expect:
@@ -203,29 +203,29 @@ What to expect:
 - `Not checked: child shop.order_items … no index starts with (order_id)`. Séance never scans an unindexed relationship. So the D10 partial write is *not* flagged here; the report says why.
 - `sibling check shop.payments`: about 95% of peers have a payment, so the Wilson lower bound stays under 0.95 and no claim is made.
 - `era B1 after: follows after` for a row after a detected boundary.
-- In the desktop app: **Séance** tab → pick a table → enter the key → **Summon**. Eye icons reveal one field (fetched live, not stored). The graph shows parents left and children right, dashed for implicit or missing, ochre for same-xmin rows.
+- In the desktop app: **Séance** tab (⌘4) → pick a table → enter the key → **Summon**. Eye icons reveal one field (fetched live, not stored). **Linked rows** is a zoomable graph: parents on the left, the row in the middle, children on the right; dashed edges are implicit links or missing rows (red), ochre marks same-xmin rows. **Mentioned in logs** lists log lines that name this row's key, but only while a log result is open (run a query under Logs & evidence first, §5.7, then summon again).
 
 Latency target (roadmap): p95 ≤ 2 s on S. The CLI prints `(N queries, M ms)`; please send me ~10 of those lines for different rows.
 
 ### 4.5 Testing against your own database
 
 1. **Use a replica if you can.** Otherwise pick a quiet time.
-2. Have a DBA create a read-only role (StrataDB never runs this itself):
+2. Have a DBA create a read-only role (Strata never runs this itself):
    ```sql
-   CREATE ROLE stratadb_ro LOGIN PASSWORD '…' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
-   GRANT CONNECT ON DATABASE yourdb TO stratadb_ro;
-   GRANT pg_read_all_data TO stratadb_ro;   -- PostgreSQL 14+
-   ALTER ROLE stratadb_ro SET default_transaction_read_only = on;
-   ALTER ROLE stratadb_ro SET statement_timeout = '30s';
+   CREATE ROLE strata_ro LOGIN PASSWORD '…' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+   GRANT CONNECT ON DATABASE yourdb TO strata_ro;
+   GRANT pg_read_all_data TO strata_ro;   -- PostgreSQL 14+
+   ALTER ROLE strata_ro SET default_transaction_read_only = on;
+   ALTER ROLE strata_ro SET statement_timeout = '30s';
    ```
 3. Run `doctor` first, then `schema`. Then try `eras NAME --table schema.table` on **one** table with the default limits. Tables whose axis column has no index are skipped (not scanned) and say so.
-4. While it runs you can watch its queries: `SELECT pid, state, query_start, left(query, 80) FROM pg_stat_activity WHERE application_name = 'stratadb';`
+4. While it runs you can watch its queries: `SELECT pid, state, query_start, left(query, 80) FROM pg_stat_activity WHERE application_name = 'strata';`
 
 ### 4.6 Measuring scan memory and speed
 
 ```bash
-cargo build -p stratadb-cli --release
-/usr/bin/time -l ./target/release/stratadb eras fixture --no-save --json /dev/null
+cargo build -p strata-cli --release
+/usr/bin/time -l ./target/release/strata eras fixture --no-save --json /dev/null
 # "maximum resident set size" = peak memory (bytes on macOS); "real" = wall time
 ```
 
@@ -233,22 +233,22 @@ For the flatness check (S vs. XS), load S into a second fixture database (`--siz
 
 ---
 
-## 5. CloudWatch testing
+## 5. CloudWatch and other log sources
 
 ### 5.0 Try it first without AWS (fake CloudWatch, synthetic logs)
 
 ```bash
 # Terminal 1: a fake CloudWatch Logs endpoint on 127.0.0.1:4599 with generated logs
-cargo run -p stratadb-cw-mock --release
+cargo run -p strata-cw-mock --release
 
-# Terminal 2: point StrataDB at it (fake credentials are used automatically)
-export STRATADB_CW_ENDPOINT=http://127.0.0.1:4599
-cargo run -p stratadb-cli -- cw groups --region us-east-1
-cargo run -p stratadb-cli -- cw query --region us-east-1 --group /ecs/shop-web --group /ecs/shop-worker --since 6h
+# Terminal 2: point Strata at it (fake credentials are used automatically)
+export STRATA_CW_ENDPOINT=http://127.0.0.1:4599
+cargo run -p strata-cli -- cw groups --region us-east-1
+cargo run -p strata-cli -- cw query --region us-east-1 --group /ecs/shop-web --group /ecs/shop-worker --since 6h
 cd apps/desktop && npm run tauri dev      # the env var applies to the desktop app too
 ```
 
-The fake server has three log groups (web JSON logs, a Celery worker with split tracebacks, a Lambda) and a database outage 3 hours ago, 20 minutes long. The UI shows an orange **mock endpoint · synthetic data** badge while `STRATADB_CW_ENDPOINT` is set. Only `http://127.0.0.1`, `localhost` or `[::1]` URLs are accepted. **Unset it** before using real AWS.
+The fake server has three log groups (web JSON logs, a Celery worker with split tracebacks, a Lambda) and a database outage 3 hours ago, 20 minutes long. The UI shows an orange **mock endpoint · synthetic data** badge while `STRATA_CW_ENDPOINT` is set. Only `http://127.0.0.1`, `localhost` or `[::1]` URLs are accepted. **Unset it** before using real AWS.
 
 ### 5.1 Read-only IAM policy
 
@@ -258,7 +258,7 @@ Attach this to the IAM user or role you test with. It grants read access only.
 {
   "Version": "2012-10-17",
   "Statement": [{
-    "Sid": "StrataDBReadOnlyLogs",
+    "Sid": "StrataReadOnlyLogs",
     "Effect": "Allow",
     "Action": [
       "logs:DescribeLogGroups",
@@ -272,18 +272,18 @@ Attach this to the IAM user or role you test with. It grants read access only.
 }
 ```
 
-You can narrow `Resource` to specific log-group ARNs. The three `*Query` actions are only needed for Logs Insights. `sts:GetCallerIdentity` (used by "Check access") needs no permission. StrataDB never calls `StartLiveTail`: follow mode polls FilterLogEvents instead. It also never sets `unmask`, so CloudWatch data-protection masking stays in place.
+You can narrow `Resource` to specific log-group ARNs. The three `*Query` actions are only needed for Logs Insights. `sts:GetCallerIdentity` (used by "Check access") needs no permission. Strata never calls `StartLiveTail`: follow mode polls FilterLogEvents instead. It also never sets `unmask`, so CloudWatch data-protection masking stays in place.
 
 ### 5.2 Credentials
 
 Two ways, chosen per source.
 
-**A. AWS profile / SSO (recommended).** StrataDB uses your normal AWS setup and stores no AWS secrets:
+**A. AWS profile / SSO (recommended).** Strata uses your normal AWS setup and stores no AWS secrets:
 
 ```bash
-aws configure sso --profile stratadb-test    # or a profile in ~/.aws/credentials
-aws sso login --profile stratadb-test
-aws sts get-caller-identity --profile stratadb-test   # sanity check
+aws configure sso --profile strata-test    # or a profile in ~/.aws/credentials
+aws sso login --profile strata-test
+aws sts get-caller-identity --profile strata-test   # sanity check
 ```
 
 **B. Paste access keys (desktop app).** In **Add CloudWatch source**, choose **Paste access keys** and paste the lines your AWS console or SSO portal ("Access keys" → "Option 1") gives you:
@@ -296,42 +296,42 @@ export AWS_SESSION_TOKEN="…"     # present for temporary (ASIA…) keys
 
 - Also accepted: `set` / `$Env:` / `setx` lines, `~/.aws/credentials` style lines, `;`/`&&` chains, and pastes whose line breaks got lost. `AWS_REGION` / `AWS_DEFAULT_REGION` in the paste fills in the region.
 - The box is masked (Show to check), never spell-checked. Below it you see the masked key id (`ASIA…MPLE`), temporary or long-lived, and whether a session token was found. The secret is never shown back.
-- **Remember in the OS keychain** off (default): keys live in memory only and are gone when StrataDB quits; the source then shows "no access keys … Update keys". On: stored as one macOS Keychain item, service `stratadb`, account `aws:<source name>` (visible in Keychain Access).
+- **Remember in the OS keychain** off (default): keys live in memory only and are gone when Strata quits; the source then shows "no access keys … Update keys". On: stored as one macOS Keychain item, service `strata`, account `aws:<source name>` (visible in Keychain Access).
 - Keys are never written to config files, the local database or logs. Deleting the source removes the Keychain item.
 - Temporary keys expire (1–12 h). When calls start failing with an expired-token error, use **Update keys** in the source header and paste fresh ones.
 - Prefer temporary keys or a dedicated IAM user limited to the §5.1 policy. Do not paste root or admin keys.
 
-Things to check with option B on a real account: save with remember off → **Check access** shows your identity; quit and reopen → the source asks for keys; save with remember on → it survives a restart, and Keychain Access shows `stratadb` / `aws:<name>`; delete the source → the Keychain item is gone; let a temporary token expire → the error offers **Update keys**.
+Things to check with option B on a real account: save with remember off → **Check access** shows your identity; quit and reopen → the source asks for keys; save with remember on → it survives a restart, and Keychain Access shows `strata` / `aws:<name>`; delete the source → the Keychain item is gone; let a temporary token expire → the error offers **Update keys**.
 
 You can rehearse option B without AWS against the mock (§5.0): any well-formed key works there, because the mock uses fake credentials; it shows the parsing, masking, remember-off restart behaviour and Update keys, not real authentication.
 
-The CLI takes no pasted keys. It honours the standard environment variables, so `export AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=… AWS_SESSION_TOKEN=…` in the shell and then `stratadb cw validate --region …` (without `--profile`) works.
+The CLI takes no pasted keys. It honours the standard environment variables, so `export AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=… AWS_SESSION_TOKEN=…` in the shell and then `strata cw validate --region …` (without `--profile`) works.
 
 ### 5.3 CLI checks
 
 ```bash
-unset STRATADB_CW_ENDPOINT
-alias stratadb=./target/release/stratadb     # after: cargo build --release -p stratadb-cli
+unset STRATA_CW_ENDPOINT
+alias strata=./target/release/strata     # after: cargo build --release -p strata-cli
 
-stratadb cw profiles
-stratadb cw validate --profile stratadb-test --region eu-west-1
-stratadb cw groups   --profile stratadb-test --region eu-west-1 --pattern api
-stratadb cw query    --profile stratadb-test --region eu-west-1 --group /your/log/group --since 1h
-stratadb cw query    --profile stratadb-test --region eu-west-1 --group /your/log/group --since 24h --level error --events 50
-stratadb cw query    ... --pattern '?ERROR ?Exception'        # CloudWatch filter pattern (server side)
-stratadb cw query    ... --json > result.json
+strata cw profiles
+strata cw validate --profile strata-test --region eu-west-1
+strata cw groups   --profile strata-test --region eu-west-1 --pattern api
+strata cw query    --profile strata-test --region eu-west-1 --group /your/log/group --since 1h
+strata cw query    --profile strata-test --region eu-west-1 --group /your/log/group --since 24h --level error --events 50
+strata cw query    ... --pattern '?ERROR ?Exception'        # CloudWatch filter pattern (server side)
+strata cw query    ... --json > result.json
 
 # Logs Insights is billed per GB scanned: without --yes it only prints the estimate
-stratadb cw insights --profile stratadb-test --region eu-west-1 --group /your/log/group --since 1h \
+strata cw insights --profile strata-test --region eu-west-1 --group /your/log/group --since 1h \
   --query 'fields @timestamp, @message | filter @message like /ERROR/ | limit 50'
-stratadb cw insights ... --yes      # runs it, then prints the actual bytes scanned and cost
+strata cw insights ... --yes      # runs it, then prints the actual bytes scanned and cost
 ```
 
 `--role-arn arn:aws:iam::123456789012:role/ReadLogs` assumes a role on top of the profile.
 
 ### 5.4 Desktop viewer checks
 
-1. Sidebar → **Logs** → **Add CloudWatch source**: name, region, then either a profile (picked from `~/.aws/config`) or pasted access keys (§5.2 B), optional role ARN → **Save source**.
+1. Left rail → **Logs & evidence** (scroll icon) → **Add CloudWatch source**, or **CloudWatch** on Home: name, region, then either a profile (picked from `~/.aws/config`) or pasted access keys (§5.2 B), optional role ARN → **Save source**.
 2. **Check access** (top right) shows the IAM identity and whether log groups can be listed.
 3. Tick log groups on the left (searchable), pick a time range, optionally a filter pattern and "error +", then **Run**.
 4. What you should see:
@@ -345,13 +345,39 @@ stratadb cw insights ... --yes      # runs it, then prints the actual bytes scan
 
 ### 5.5 Cost and limits
 
-- FilterLogEvents (Run, Follow) has no per-GB scan charge, but it is rate-limited per account and region. StrataDB queries at most 3 log groups concurrently and retries throttling with backoff.
+- FilterLogEvents (Run, Follow) has no per-GB scan charge, but it is rate-limited per account and region. Strata queries at most 3 log groups concurrently and retries throttling with backoff.
 - Logs Insights is billed per GB scanned. The estimate is rough (CloudWatch reports only compressed `storedBytes`). The real number comes back after the query.
 - Viewer limits: up to 20 log groups per query, 50,000 events, 128 MB of message text, 6 result sets kept in memory.
 
 ### 5.6 Please send me
 
 The output of `cw validate`, a `cw query` summary (counts and incident titles; no raw messages), and anything that looked wrong in the UI. Redaction is best-effort, so double-check before pasting anything.
+
+### 5.7 Log files, Loki and OTLP files (desktop app)
+
+All three use the same result view as CloudWatch (incidents, events, patterns, a volume chart you can brush to zoom), plus a **Database links** tab. Left rail → **Logs & evidence**, then **Log files**, **Grafana Loki** or **OTLP/JSON files**.
+
+**A. Log files (no services needed).** Generate the synthetic application log that matches the fixture database:
+```bash
+cargo run -p strata-fixtures --release -- --logs /tmp/strata-logs   # no database needed
+# wrote /tmp/strata-logs/app.log (20000 lines) and logs_truth.json
+```
+In **Log files**, paste `/tmp/strata-logs/app.log` (or the folder), choose the range **all** and **Max events 50,000**, then **Run query**. Expected: 20,000 events, one error incident (`POST /api/orders/<n>/pay …`), 3 patterns, and a volume chart spread over 2019–2025. Your own files work the same: plain text, JSON lines, or `.gz`, up to 200 paths.
+
+**B. Link the ids to the fixture database.** Connect to the fixture (§6.2) in the same window, return to the log result, open **Database links**, pick the fixture session and click **Link to database**. `order_id` and `customer_id` are mapped to `shop.orders` and `shop.customers` by name; each lookup is an indexed primary-key query in a read-only transaction. Expected: most ids exist, a few hundred `order_id`s are **absent** (the log generator deliberately mentions orders that were never written; `logs_truth.json` lists them), and ids below 6 digits are marked **weak** (a small number could be a coincidence). Then summon one of the absent or existing orders in **Séance**: its **Mentioned in logs** section should list the matching lines.
+
+**C. Grafana Loki (your own or a throwaway one).** A throwaway Loki on Docker (I haven't run this one myself):
+```bash
+docker run -d --name strata-loki -p 3100:3100 grafana/loki:latest
+# push the first 2,000 lines of app.log, stamped over the last two hours (Loki rejects old timestamps)
+jq -R -s --arg now "$(date +%s)" 'split("\n") | map(select(length > 0)) | .[:2000] | to_entries
+  | {streams: [{stream: {job: "app"}, values: map([((($now|tonumber) - 7200 + .key*3) * 1000000000 | tostring), .value])}]}' \
+  /tmp/strata-logs/app.log \
+  | curl -s -H 'Content-Type: application/json' --data-binary @- http://localhost:3100/loki/api/v1/push
+```
+In **Grafana Loki**: base URL `http://localhost:3100`, selector `{job="app"}`, range **6h**, **Run query** → about 2,000 events. Things to check: a wrong selector gives Loki's error message, not a crash; a token over `http://` to a non-local host is refused before any request; the token field is empty again after you leave the screen (it is never saved). Only GET requests to `/ready`, `/loki/api/v1/labels`, `/label/<name>/values`, `/index/stats` and `/query_range` are made. Remove it with `docker rm -f strata-loki`.
+
+**D. OTLP/JSON files.** If you run an OpenTelemetry Collector with the `file` exporter (JSON encoding), point **OTLP/JSON files** at its output. Log records and spans become events; trace and span ids become pivots. Protobuf-encoded files are not read.
 
 ## 6. Desktop app
 
@@ -360,16 +386,16 @@ The output of `cw validate`, a `cw query` summary (counts and incident titles; n
 ```bash
 cd apps/desktop
 npm ci                      # first time only
-npm run tauri dev           # opens the StrataDB window (first build takes a few minutes)
+npm run tauri dev           # opens the Strata window (first build takes a few minutes)
 ```
 
 The desktop app and the CLI share one local store and the same keychain entries, so connections saved in one show up in the other.
 
 ### 6.2 Connect by URL
 
-1. Click **New connection** and keep the **Database URL** tab.
+1. On Home click **Connect** (or left rail → **Databases** → **New connection**) and keep the **Database URL** tab.
 2. Paste the fixture URL:
-   `postgres://stratadb_ro:stratadb_ro@localhost:54329/stratadb_fixture?sslmode=disable`
+   `postgres://strata_ro:strata_ro@localhost:54329/strata_fixture?sslmode=disable`
 3. A preview appears under the box: host, database, user, sslmode, and "password: in URL". The password itself is never displayed.
 4. Click **Connect** for a one-off session (nothing saved), or tick **Save this connection**, give it a name, and click **Save & connect**. With "Remember password" ticked, the password goes to the macOS Keychain (macOS may ask for permission); the URL itself is never stored.
 
@@ -382,18 +408,23 @@ The **Fields** tab does the same with separate host, port, database, user and ss
 
 ### 6.3 What to check in a session
 
-- **Safety tab:** five layers, all `ON` for `stratadb_ro`. Connect as `stratadb_gen` (the fixture owner) to see layer 1 turn `WARN`.
-- **Schema tab:** 7 `shop.*` tables, with the filter (`/` to focus, ↑/↓ to move). `shop.order_items` shows its foreign key with dashed `not valid` and `no index` badges.
-- **Dig Site tab:** empty until you click **Scan all tables** (it never draws invented strata). With the fixture (§4.1), the scan should draw boundaries in customers (4), orders (2), payments (1), events (1) and sessions (1), nothing in audit_log, and a fault tab **F1** above orders/payments at 2022-07-01. Progress shows the current table and window; **Cancel** stops between windows. Click a boundary for the evidence panel (claim, interval, refinement, before/after bars of hashed values or shapes, caveat codes); click **F1** for the fault; move the mouse for the dig line. **HTML** exports the self-contained report. Saved connections keep scan history ("saved reports…").
+- **Safety tab:** five layers, all `ON` for `strata_ro`. Connect as `strata_gen` (the fixture owner) to see layer 1 turn `WARN`.
+- **Schema tab:** 7 `shop.*` tables, with the filter (`/` to focus, ↑/↓ to move). `shop.order_items` shows its foreign key with dashed `not valid` and `no index` badges. Switch **List → Map**: one card per table, arrows child → parent; the `order_items → orders` arrow is red and dashed (no index, NOT VALID). Click a card to dim everything but its neighbours and open its details on the right (drag the edge to resize). The choice of List or Map is remembered.
+- **Dig Site tab:** empty until you click **Scan all tables** (it never draws invented strata). With the fixture (§4.1), the scan should draw boundaries in customers (4), orders (2), payments (1), events (1) and sessions (1), nothing in audit_log, and a fault tab **F1** above orders/payments at 2022-07-01. Progress shows the current table and window; **Cancel** stops between windows. Click a boundary for the evidence panel (claim, interval, refinement, before/after bars of hashed values or shapes, caveat codes); click **F1** for the fault; move the mouse for the dig line. Scroll over the strata to zoom the time axis (tick labels go from years to months to days), drag to pan, or drag on the **overview** strip below to choose a range; **Reset zoom** or a double-click returns to the full range. Gutter labels stay put while zoomed; position-axis tables (like `order_items`) don't zoom. **HTML** exports the self-contained report. Saved connections keep scan history ("saved reports…").
 - **SQL guard tab:** type statements and see them accepted or rejected, offline.
-- **Sidebar:** saved connections (key icon = password in keychain); delete asks for confirmation. Theme toggle at the bottom (system → light → dark).
+- **Navigation:** the left rail switches between Home, Databases (with a badge for open sessions), Logs & evidence and the Demo workspace; the second column lists that area's items (saved connections with a key icon when the password is in the keychain; delete asks for confirmation) and can be resized by dragging its edge or hidden with ⌘B. ⌘1–⌘5 switch session tabs. ⌘K opens the command palette: type `loki`, `orders`, a saved connection name or `dark` and press Enter. Theme button at the bottom of the rail (system → light → dark).
 - **Disconnect** closes the session's connection pool.
 
-### 6.3a Dig Site without a database
+### 6.3a The demo workspace (no database)
 
-On the start screen click **Try the Dig Site on synthetic data**, then **Run demo scan**. It generates the fixture tables in memory and runs the same engine; the header says **synthetic demo**. This demo is the only place value labels (like `PENDING`) appear; database scans show keyed hashes.
+On Home click **Open the demo** (or the flask icon in the left rail). Three screens, all generated in memory:
+- **Schema map**: the fixture's 7 tables and 3 foreign keys, List and Map.
+- **Logs → rows**: **Generate 20,000 lines**, then **Database links → Link to database**. Expected: about 30,000 links, a few hundred absent rows in red on the `order_id → shop.orders` edge, every id marked weak (fixture ids are small).
+- **Dig Site**: below.
 
-**Frame time (Phase 3 exit criterion, please measure):** above the strata, a small grey line reads `draw X ms (max Y ms over N frames, …)`. Move the mouse over the canvas for a few seconds (every move redraws), then send me that line, plus your window size. On this build machine (Linux, WebKitGTK, software rendering under Xvfb, debug build) it read `draw 1.0 ms (max 4.0 ms over 11 frames, 7 rows, 662×480 css px @1x)`.
+In the demo **Dig Site**, click **Run demo scan**. It generates the fixture tables in memory and runs the same engine; the header says **synthetic demo**. This demo is the only place value labels (like `PENDING`) appear; database scans show keyed hashes.
+
+**Frame time (Phase 3 exit criterion, please measure):** under the overview strip, a small grey line reads `draw X ms (max Y ms over N frames, …)`. Move the mouse over the canvas for a few seconds (every move redraws), then send me that line, plus your window size. On this build machine (Linux, WebKitGTK, software rendering under Xvfb, debug build) it read `draw 1.0 ms (max 4.0 ms over 11 frames, 7 rows, 662×480 css px @1x)`.
 
 **Cold start:** time from `open` (or `npm run tauri dev` finishing its build) to the window being interactive; a stopwatch is fine. Release build: `npm run tauri build`, then open the `.app` from `src-tauri/target/release/bundle/macos/`.
 
@@ -407,4 +438,4 @@ cd src-tauri && cargo test
 
 ## 7. Reporting results back to me
 
-Paste the command and its output, especially `doctor`, `eval`, `source stats`, and `/usr/bin/time -l` numbers. **Don't** paste real row values, real log messages, or credentials. StrataDB's own output is masked by default, but please double-check.
+Paste the command and its output, especially `doctor`, `eval`, `source stats`, and `/usr/bin/time -l` numbers. **Don't** paste real row values, real log messages, or credentials. Strata's own output is masked by default, but please double-check.

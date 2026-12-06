@@ -1,6 +1,6 @@
 [package]
-name = "stratadb-desktop"
-description = "StrataDB desktop app (Tauri 2)."
+name = "strata-desktop"
+description = "Strata desktop app (Tauri 2)."
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
@@ -11,23 +11,27 @@ publish = false
 [workspace]
 
 [lib]
-name = "stratadb_desktop_lib"
+name = "strata_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-stratadb-core = { path = "../../../crates/core" }
-stratadb-pg-connector = { path = "../../../crates/pg-connector" }
-stratadb-store = { path = "../../../crates/store" }
-stratadb-profiler = { path = "../../../crates/profiler" }
-stratadb-evidence-sources = { path = "../../../crates/evidence-sources" }
-stratadb-incidents = { path = "../../../crates/incidents" }
-stratadb-source-cloudwatch = { path = "../../../crates/source-cloudwatch" }
-stratadb-eras = { path = "../../../crates/eras" }
-stratadb-seance = { path = "../../../crates/seance" }
-stratadb-fixtures = { path = "../../../fixtures/generator" }
+strata-core = { path = "../../../crates/core" }
+strata-pg-connector = { path = "../../../crates/pg-connector" }
+strata-store = { path = "../../../crates/store" }
+strata-profiler = { path = "../../../crates/profiler" }
+strata-evidence-sources = { path = "../../../crates/evidence-sources" }
+strata-incidents = { path = "../../../crates/incidents" }
+strata-source-cloudwatch = { path = "../../../crates/source-cloudwatch" }
+strata-eras = { path = "../../../crates/eras" }
+strata-seance = { path = "../../../crates/seance" }
+strata-correlate = { path = "../../../crates/correlate" }
+strata-source-files = { path = "../../../crates/source-files" }
+strata-source-loki = { path = "../../../crates/source-loki" }
+strata-source-otel = { path = "../../../crates/source-otel" }
+strata-fixtures = { path = "../../../fixtures/generator" }
 tauri = { version = "2", features = [] }
 tokio = { version = "1", features = ["sync", "time"] }
 tokio-util = "0.7"
@@ -35,6 +39,7 @@ keyring = "4"
 secrecy = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+futures = "0.3"
 blake3 = "1"
 thiserror = "2"
 tracing = "0.1"

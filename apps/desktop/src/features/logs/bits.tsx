@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { VolumeChart } from "./VolumeChart";
+
 import type { Bucket, Category, Level } from "@/lib/logsApi";
-import { formatTs } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 const LEVEL_STYLE: Record<Level, string> = {
@@ -48,7 +48,7 @@ export function Sparkline({ values, className }: { values: number[]; className?:
   );
 }
 
-/** Stacked volume histogram by level. Click a bar to zoom the time range to it. */
+/** Stacked volume chart by level (d3). Drag across it to zoom the time range; click a bar for one bucket. */
 export function Histogram({
   buckets,
   bucketMs,
@@ -58,46 +58,5 @@ export function Histogram({
   bucketMs: number;
   onZoom?: (start: number, end: number) => void;
 }) {
-  const [hover, setHover] = useState<number | null>(null);
-  const totals = buckets.map((b) => b.error + b.warn + b.info + b.other);
-  const max = Math.max(1, ...totals);
-  const h = 64;
-  const n = Math.max(1, buckets.length);
-  const hb = hover !== null ? buckets[hover] : undefined;
-  return (
-    <div className="relative">
-      <svg viewBox={`0 0 ${n * 10} ${h}`} preserveAspectRatio="none" className="h-16 w-full" role="img" aria-label="Event volume over time">
-        {buckets.map((b, i) => {
-          let y = h;
-          const seg = (v: number, cls: string) => {
-            if (v === 0) return null;
-            const sh = (v / max) * (h - 2);
-            y -= sh;
-            return <rect key={cls} x={i * 10 + 1} y={y} width={8} height={sh} className={cls} />;
-          };
-          return (
-            <g
-              key={i}
-              onMouseEnter={() => setHover(i)}
-              onMouseLeave={() => setHover(null)}
-              onClick={() => onZoom?.(b.start_ms, b.start_ms + bucketMs)}
-              className={onZoom ? "cursor-zoom-in" : undefined}
-            >
-              <rect x={i * 10} y={0} width={10} height={h} className={hover === i ? "fill-muted" : "fill-transparent"} />
-              {seg(b.other, "fill-muted-foreground/30")}
-              {seg(b.info, "fill-observed/50")}
-              {seg(b.warn, "fill-warn/80")}
-              {seg(b.error, "fill-bad")}
-            </g>
-          );
-        })}
-      </svg>
-      {hb && (
-        <div className="pointer-events-none absolute -top-1 right-0 rounded border border-border bg-card px-2 py-1 font-mono text-[10px] shadow">
-          {formatTs(hb.start_ms)} · <span className="text-bad">{hb.error} err</span> · <span className="text-warn">{hb.warn} warn</span> ·{" "}
-          {hb.info + hb.other} other
-        </div>
-      )}
-    </div>
-  );
+  return <VolumeChart buckets={buckets} bucketMs={bucketMs} onZoom={onZoom} />;
 }

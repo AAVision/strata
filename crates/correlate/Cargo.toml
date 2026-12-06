@@ -1,0 +1,27 @@
+[package]
+name = "strata-correlate"
+description = "Links between evidence events (logs, traces) and database rows, verified read-only."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+strata-core.workspace = true
+strata-pg-connector.workspace = true
+strata-profiler.workspace = true
+strata-evidence-sources.workspace = true
+strata-eras.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+futures = "0.3"
+
+[dev-dependencies]
+strata-fixtures.workspace = true
+strata-source-files.workspace = true
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

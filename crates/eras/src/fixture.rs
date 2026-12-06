@@ -3,8 +3,8 @@
 //! engine be evaluated end to end without a database (XS size only: rows are
 //! held in memory).
 
-use stratadb_fixtures::generate::{Counts, GenStats, Size, TABLES, TableStream};
-use stratadb_profiler::schema::{Column, Index, Table};
+use strata_fixtures::generate::{Counts, GenStats, Size, TABLES, TableStream};
+use strata_profiler::schema::{CatalogSnapshot, Column, ForeignKey, Index, Table};
 
 use crate::axis::{self, AxisKind, parse_pg_timestamp, uuidv7_millis};
 use crate::mem::MemTable;
@@ -88,8 +88,62 @@ fn catalog(table: &str, rows: f64) -> Table {
             partial: false,
         });
     }
+    let fk = |name: &str, col: &str, rt: &str, validated: bool, indexed: bool| ForeignKey {
+        name: name.into(),
+        columns: vec![col.into()],
+        ref_schema: "shop".into(),
+        ref_table: rt.into(),
+        ref_columns: vec!["id".into()],
+        validated,
+        deferrable: false,
+        has_supporting_index: indexed,
+    };
+    // Same constraints and indexes as the fixture DDL (fixtures/generator/src/main.rs).
+    let (foreign_keys, extra_idx): (Vec<ForeignKey>, Vec<&str>) = match table {
+        "orders" => (
+            vec![fk(
+                "orders_customer_id_fkey",
+                "customer_id",
+                "customers",
+                true,
+                true,
+            )],
+            vec!["customer_id"],
+        ),
+        "payments" => (
+            vec![fk(
+                "payments_order_id_fkey",
+                "order_id",
+                "orders",
+                true,
+                true,
+            )],
+            vec!["order_id"],
+        ),
+        "order_items" => (
+            vec![fk(
+                "order_items_order_id_fkey",
+                "order_id",
+                "orders",
+                false,
+                false,
+            )],
+            vec![],
+        ),
+        _ => (vec![], vec![]),
+    };
+    for c in extra_idx {
+        indexes.push(Index {
+            name: format!("{table}_{c}_idx"),
+            key_columns: vec![c.into()],
+            unique: false,
+            primary: false,
+            valid: true,
+            partial: false,
+        });
+    }
     Table {
-        oid: 0,
+        oid: (table.bytes().map(u64::from).sum::<u64>() as i64) + 16_384,
         schema: "shop".into(),
         name: table.into(),
         kind: "r".into(),
@@ -112,8 +166,32 @@ fn catalog(table: &str, rows: f64) -> Table {
             })
             .collect(),
         primary_key: vec!["id".into()],
-        foreign_keys: Vec::new(),
+        foreign_keys,
         indexes,
+    }
+}
+
+/// Catalog of the fixture schema (no rows generated), with planner-style row
+/// estimates for the given size.
+pub fn catalog_snapshot(size: Size) -> CatalogSnapshot {
+    let c = Counts::for_size(size);
+    let rows = |t: &str| -> f64 {
+        (match t {
+            "customers" => c.customers,
+            "orders" => c.orders,
+            "order_items" => c.orders * 5 / 2,
+            "payments" => c.orders * 95 / 100,
+            "events" => c.events,
+            "audit_log" => c.audit_log,
+            _ => c.sessions,
+        }) as f64
+    };
+    CatalogSnapshot {
+        database: "strata_fixture (synthetic)".into(),
+        server_version_num: 160_000,
+        tables: TABLES.iter().map(|(t, _)| catalog(t, rows(t))).collect(),
+        truncated: false,
+        catalog_hash: "synthetic".into(),
     }
 }
 
@@ -152,7 +230,7 @@ pub struct FixtureTable {
 /// use a fixture database for S/M).
 pub fn generate(seed: u64, size: Size) -> Result<(Vec<FixtureTable>, GenStats), String> {
     if size != Size::Xs {
-        return Err("offline evaluation holds rows in memory and supports --size xs only; load S/M into the fixture database and run `stratadb eval --conn ...`".into());
+        return Err("offline evaluation holds rows in memory and supports --size xs only; load S/M into the fixture database and run `strata eval --conn ...`".into());
     }
     let counts = Counts::for_size(size);
     let mut stats = GenStats::default();

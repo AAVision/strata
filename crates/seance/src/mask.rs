@@ -32,7 +32,7 @@ pub fn mask(col: &str, value: Option<&str>) -> String {
             format!("•••• ({} chars, masked: column name)", v.chars().count())
         }
         Some(v) => {
-            let r = stratadb_evidence_sources::redact::redact(v);
+            let r = strata_evidence_sources::redact::redact(v);
             let mut s: String = r.chars().take(200).collect();
             if r.chars().count() > 200 {
                 s.push('…');

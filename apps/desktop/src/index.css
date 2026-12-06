@@ -100,3 +100,56 @@ select option {
 ::selection {
   background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
+
+/* xyflow follows the app theme through its CSS variables (v13 has no colorMode prop). */
+.react-flow {
+  --xy-background-color: var(--background);
+  --xy-background-pattern-color: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
+  --xy-edge-stroke: color-mix(in srgb, var(--muted-foreground) 80%, transparent);
+  --xy-edge-stroke-selected: var(--accent);
+  --xy-edge-label-background-color: var(--card);
+  --xy-edge-label-color: var(--muted-foreground);
+  --xy-handle-background-color: var(--muted-foreground);
+  --xy-handle-border-color: var(--card);
+  --xy-minimap-background-color: var(--card);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--background) 70%, transparent);
+  --xy-minimap-node-background-color: var(--muted);
+  --xy-minimap-node-stroke-color: var(--border);
+  --xy-controls-button-background-color: var(--card);
+  --xy-controls-button-background-color-hover: var(--muted);
+  --xy-controls-button-color: var(--foreground);
+  --xy-controls-button-color-hover: var(--foreground);
+  --xy-controls-button-border-color: var(--border);
+  --xy-controls-box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
+  --xy-attribution-background-color: transparent;
+}
+.react-flow__controls-button svg {
+  fill: currentColor;
+}
+
+/* d3-brush selection in the Dig Site overview and log volume chart. */
+.strata-brush {
+  fill: color-mix(in srgb, var(--accent) 18%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1;
+}
+
+/* Command palette backdrop. */
+@keyframes strata-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.strata-pop {
+  animation: strata-pop 120ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .strata-pop {
+    animation: none;
+  }
+}

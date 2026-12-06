@@ -64,7 +64,7 @@ export function AddSourceForm({ onSaved }: { onSaved: (s: SourceView) => void })
       <div role="radiogroup" aria-label="Credentials" className="grid grid-cols-2 gap-2">
         {(
           [
-            ["chain", "AWS profile / SSO", "Recommended. Uses ~/.aws config; nothing secret is stored by StrataDB."],
+            ["chain", "AWS profile / SSO", "Recommended. Uses ~/.aws config; nothing secret is stored by Strata."],
             ["keys", "Paste access keys", "Paste the export AWS_ACCESS_KEY_ID=… lines from your console or SSO portal."],
           ] as const
         ).map(([m, title, hint]) => (

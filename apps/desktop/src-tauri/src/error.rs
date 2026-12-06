@@ -9,18 +9,18 @@ pub enum CmdError {
     #[error("{0}")]
     NotFound(String),
     #[error(transparent)]
-    Connector(#[from] stratadb_pg_connector::ConnectorError),
+    Connector(#[from] strata_pg_connector::ConnectorError),
     #[error(transparent)]
-    Store(#[from] stratadb_store::StoreError),
+    Store(#[from] strata_store::StoreError),
     #[error(transparent)]
-    Profiler(#[from] stratadb_profiler::ProfilerError),
+    Profiler(#[from] strata_profiler::ProfilerError),
     #[error("internal error: {0}")]
     Internal(String),
 }
 
 impl CmdError {
     fn kind(&self) -> &'static str {
-        use stratadb_pg_connector::ConnectorError as C;
+        use strata_pg_connector::ConnectorError as C;
         match self {
             CmdError::Invalid(_) => "invalid",
             CmdError::NotFound(_) => "not_found",
@@ -52,7 +52,7 @@ mod tests {
 
     #[test]
     fn serializes_kind_and_message() {
-        let e = CmdError::Connector(stratadb_pg_connector::ConnectorError::Timeout);
+        let e = CmdError::Connector(strata_pg_connector::ConnectorError::Timeout);
         let v = serde_json::to_value(&e).expect("json");
         assert_eq!(v["kind"], "timeout");
         assert!(

@@ -86,7 +86,7 @@ export function DigSitePanel({ sessionId }: { sessionId: string | null }) {
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       const a = document.createElement("a");
       a.href = url;
-      a.download = `stratadb-eras-${report.generated_at.slice(0, 10)}.html`;
+      a.download = `strata-eras-${report.generated_at.slice(0, 10)}.html`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {

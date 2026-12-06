@@ -1,23 +1,23 @@
-# Throwaway PostgreSQL for StrataDB fixtures. LOCAL ONLY: ports bind to 127.0.0.1.
+# Throwaway PostgreSQL for Strata fixtures. LOCAL ONLY: ports bind to 127.0.0.1.
 #
 #   docker compose -f fixtures/docker-compose.yml up -d            # PostgreSQL 16 on :54329
 #   docker compose -f fixtures/docker-compose.yml --profile all up -d   # also 14, 15, 17, 18
 #   docker compose -f fixtures/docker-compose.yml down -v          # delete everything
 #
 # Users (synthetic credentials for a local container; not secrets):
-#   stratadb_gen / stratadb_gen  owner, used ONLY by the fixture generator
-#   stratadb_ro  / stratadb_ro   read-only, used by StrataDB and the integration tests
+#   strata_gen / strata_gen  owner, used ONLY by the fixture generator
+#   strata_ro  / strata_ro   read-only, used by Strata and the integration tests
 x-pg: &pg
   environment:
-    POSTGRES_USER: stratadb_gen
-    POSTGRES_PASSWORD: stratadb_gen
-    POSTGRES_DB: stratadb_fixture
+    POSTGRES_USER: strata_gen
+    POSTGRES_PASSWORD: strata_gen
+    POSTGRES_DB: strata_fixture
   # track_commit_timestamp=on so Phase 4 can test commit timestamps.
   command: ["postgres", "-c", "track_commit_timestamp=on", "-c", "shared_buffers=256MB"]
   volumes:
     - ./docker/init-roles.sql:/docker-entrypoint-initdb.d/10-init-roles.sql:ro
   healthcheck:
-    test: ["CMD-SHELL", "pg_isready -U stratadb_gen -d stratadb_fixture"]
+    test: ["CMD-SHELL", "pg_isready -U strata_gen -d strata_fixture"]
     interval: 2s
     timeout: 3s
     retries: 30

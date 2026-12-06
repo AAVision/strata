@@ -1,6 +1,6 @@
 //! Layer 4 of read-only enforcement: a parser-based SQL guard.
 //!
-//! Every statement StrataDB sends to the target database must pass
+//! Every statement Strata sends to the target database must pass
 //! [`check`]. It accepts exactly one `SELECT`/`VALUES` query (CTEs allowed),
 //! or `EXPLAIN` of such a query **without** `ANALYZE`. Every function call must
 //! be on [`ALLOWED_FUNCTIONS`]. An allow-list is used rather than a deny-list

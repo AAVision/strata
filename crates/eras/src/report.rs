@@ -2,7 +2,7 @@
 //! page (no scripts, no external resources).
 
 use serde::{Deserialize, Serialize};
-use stratadb_core::{Claim, ClaimBuilder, ClaimKind, Confidence, Evidence, LimitCode, Subject};
+use strata_core::{Claim, ClaimBuilder, ClaimKind, Confidence, Evidence, LimitCode, Subject};
 
 use crate::axis::AxisKind;
 use crate::fault::Fault;
@@ -269,7 +269,7 @@ pub fn html(r: &EraReport) -> String {
     let mut h = String::new();
     h.push_str(r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>StrataDB era report</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Strata era report</title>
 <style>
 body{font:14px/1.45 -apple-system,system-ui,sans-serif;margin:24px auto;max-width:1000px;padding:0 16px;color:#222;background:#fbfaf7}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 6px;border-bottom:1px solid #ddd;padding-bottom:4px}
@@ -278,7 +278,7 @@ table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border-bottom:1px s
 .inf{background:#fff1d6;color:#7a4b00}.obs{background:#ddf3e4;color:#1d6b3a}.muted{color:#777}.mono{font-family:ui-monospace,monospace;font-size:12px}
 </style></head><body>"#);
     h.push_str(&format!(
-        "<h1>Era report</h1><div class=muted>{} · generated {} · StrataDB {} · sensitivity {:?}, k={}, q={}, min effect {}</div>",
+        "<h1>Era report</h1><div class=muted>{} · generated {} · Strata {} · sensitivity {:?}, k={}, q={}, min effect {}</div>",
         esc(&r.source),
         esc(&r.generated_at),
         esc(&r.tool_version),

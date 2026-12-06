@@ -20,7 +20,7 @@ export function LogsHome({ mock, active, onSaved, onDeleted }: Props) {
         </h1>
         {mock && (
           <p className="mb-4 rounded-md border border-warn/50 bg-warn/10 px-3 py-2 text-xs text-warn">
-            STRATADB_CW_ENDPOINT is set: every CloudWatch source talks to the local mock at {mock} with fake
+            STRATA_CW_ENDPOINT is set: every CloudWatch source talks to the local mock at {mock} with fake
             credentials and synthetic data. Unset it to use real AWS.
           </p>
         )}

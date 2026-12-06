@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use stratadb_evidence_sources::SourceError;
+use strata_evidence_sources::SourceError;
 
 use crate::api::{Api, Identity};
 

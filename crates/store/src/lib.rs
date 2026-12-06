@@ -71,10 +71,42 @@ fn configure_writer(conn: &Connection) -> Result<(), StoreError> {
 }
 
 /// Default store location, shared by the CLI and the desktop app.
-/// macOS: `~/Library/Application Support/org.StrataDB.StrataDB/workspace.db`.
+/// macOS: `~/Library/Application Support/org.Strata.Strata/workspace.db`.
 pub fn default_path() -> Option<PathBuf> {
-    directories::ProjectDirs::from("org", "StrataDB", "StrataDB")
-        .map(|d| d.data_dir().join("workspace.db"))
+    let new = directories::ProjectDirs::from("org", "Strata", "Strata")?
+        .data_dir()
+        .join("workspace.db");
+    if !new.exists()
+        && let Some(old) = directories::ProjectDirs::from("org", "StrataDB", "StrataDB")
+            .map(|d| d.data_dir().join("workspace.db"))
+        && old.exists()
+    {
+        migrate_legacy_store(&old, &new);
+    }
+    Some(new)
+}
+
+/// Copy a store created before the rename from StrataDB (the old files stay
+/// where they are). Best effort: on failure a fresh store is created.
+fn migrate_legacy_store(old: &Path, new: &Path) {
+    let Some(dir) = new.parent() else { return };
+    if std::fs::create_dir_all(dir).is_err() {
+        return;
+    }
+    for suffix in ["", "-wal", "-shm"] {
+        let from = PathBuf::from(format!("{}{suffix}", old.display()));
+        let to = PathBuf::from(format!("{}{suffix}", new.display()));
+        if from.exists() && std::fs::copy(&from, &to).is_err() {
+            tracing::warn!("could not copy legacy store file {}", from.display());
+            let _ = std::fs::remove_file(&to);
+            return;
+        }
+    }
+    tracing::info!(
+        "copied the StrataDB store from {} to {}",
+        old.display(),
+        new.display()
+    );
 }
 
 impl Store {

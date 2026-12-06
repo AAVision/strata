@@ -18,18 +18,18 @@ No single layer is trusted on its own.
 **Layer 1: role (recommended, documented, not enforced by us).** The user should connect with a dedicated role:
 
 ```sql
--- Run by a DBA, not by StrataDB.
-CREATE ROLE stratadb_ro LOGIN PASSWORD '…' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
-GRANT CONNECT ON DATABASE app TO stratadb_ro;
-GRANT pg_read_all_data TO stratadb_ro;          -- PG 14+; otherwise GRANT USAGE/SELECT per schema
-ALTER ROLE stratadb_ro SET default_transaction_read_only = on;
-ALTER ROLE stratadb_ro SET statement_timeout = '30s';
+-- Run by a DBA, not by Strata.
+CREATE ROLE strata_ro LOGIN PASSWORD '…' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+GRANT CONNECT ON DATABASE app TO strata_ro;
+GRANT pg_read_all_data TO strata_ro;          -- PG 14+; otherwise GRANT USAGE/SELECT per schema
+ALTER ROLE strata_ro SET default_transaction_read_only = on;
+ALTER ROLE strata_ro SET statement_timeout = '30s';
 ```
 
-On connect, StrataDB checks `rolsuper`, `has_table_privilege(…, 'INSERT,UPDATE,DELETE,TRUNCATE')` on a sample of tables, and `pg_is_in_recovery()`. If the role can write, the UI shows a persistent warning. We don't refuse to connect, because many users only have one role.
+On connect, Strata checks `rolsuper`, `has_table_privilege(…, 'INSERT,UPDATE,DELETE,TRUNCATE')` on a sample of tables, and `pg_is_in_recovery()`. If the role can write, the UI shows a persistent warning. We don't refuse to connect, because many users only have one role.
 
 **Layer 2: session startup parameters.** These are sent in the startup packet via `PgConnectOptions::options`:
-`default_transaction_read_only=on`, `statement_timeout`, `lock_timeout`, `idle_in_transaction_session_timeout`, `application_name=stratadb`.
+`default_transaction_read_only=on`, `statement_timeout`, `lock_timeout`, `idle_in_transaction_session_timeout`, `application_name=strata`.
 After connecting we run `SHOW transaction_read_only` and abort if it isn't `on`.
 
 **Layer 3: explicit transactions.** Every unit of work runs inside `BEGIN TRANSACTION ISOLATION LEVEL READ COMMITTED READ ONLY`, followed by `SET LOCAL statement_timeout = …` and `SET LOCAL lock_timeout = …`. This layer survives poolers such as PgBouncer in transaction mode, which may drop startup parameters. The transaction always ends with `ROLLBACK`, never `COMMIT`: there is nothing to commit, and rollback is the safer default.
@@ -65,13 +65,13 @@ Read-only is not the same as harmless. Mitigations for the known ways a SELECT c
 
 ## 4. Credentials
 
-- PostgreSQL passwords and Grafana tokens are stored with the `keyring` crate (macOS Keychain, Windows Credential Manager, Linux Secret Service). The store keeps only a keyring *reference* (`service=stratadb, account=<uuid>`).
+- PostgreSQL passwords and Grafana tokens are stored with the `keyring` crate (macOS Keychain, Windows Credential Manager, Linux Secret Service). The store keeps only a keyring *reference* (`service=strata, account=<uuid>`).
 - **Fallback when no Secret Service exists** (headless Linux, minimal WMs):
   1. Default: prompt for the secret at the start of each session and keep it in memory only, wrapped in `secrecy::SecretString`, zeroized on drop.
-  2. Optional: read `PGPASSWORD` or a user-managed `~/.pgpass`/`PGPASSFILE`, the standard libpq mechanisms. StrataDB never writes these files. SQLx's pgpass support must be verified in Phase 1.
+  2. Optional: read `PGPASSWORD` or a user-managed `~/.pgpass`/`PGPASSFILE`, the standard libpq mechanisms. Strata never writes these files. SQLx's pgpass support must be verified in Phase 1.
   3. Linux kernel keyutils is **not** used as a silent fallback, because it does not survive reboot and would surprise users.
-- **AWS:** by default StrataDB stores no AWS secrets. It uses the SDK's default credential chain (env vars, `~/.aws/credentials` and config profiles, SSO, IMDS/ECS roles, `AssumeRole` through profiles). Config stores profile names, regions, role ARNs and the credential mode only.
-- **Pasted AWS keys (opt-in, desktop only):** the pasted text is parsed in Rust (`source-cloudwatch/src/keys.rs`); secret and token are held as `SecretString` (redacted `Debug`) and only a masked preview (`AKIA…WXYZ`) crosses back to the UI. Storage is either process memory (default; gone on quit) or one OS keychain entry, service `stratadb`, account `aws:<source name>`, holding JSON `{id, secret, token}`. Never config files, the SQLite store, logs or error messages. Deleting a source or replacing its keys deletes the previous entry. Keys are used only to sign requests to the read-only API allow-list. Residual risks: the paste passes through the system clipboard and the WebView's memory, and a long-lived key with broad rights is dangerous anywhere; the UI recommends temporary keys or a read-only IAM user.
+- **AWS:** by default Strata stores no AWS secrets. It uses the SDK's default credential chain (env vars, `~/.aws/credentials` and config profiles, SSO, IMDS/ECS roles, `AssumeRole` through profiles). Config stores profile names, regions, role ARNs and the credential mode only.
+- **Pasted AWS keys (opt-in, desktop only):** the pasted text is parsed in Rust (`source-cloudwatch/src/keys.rs`); secret and token are held as `SecretString` (redacted `Debug`) and only a masked preview (`AKIA…WXYZ`) crosses back to the UI. Storage is either process memory (default; gone on quit) or one OS keychain entry, service `strata`, account `aws:<source name>`, holding JSON `{id, secret, token}`. Never config files, the SQLite store, logs or error messages. Deleting a source or replacing its keys deletes the previous entry. Keys are used only to sign requests to the read-only API allow-list. Residual risks: the paste passes through the system clipboard and the WebView's memory, and a long-lived key with broad rights is dangerous anywhere; the UI recommends temporary keys or a read-only IAM user.
 - Nothing secret goes into config files, the SQLite store, logs (`tracing` fields holding secrets are wrapped in types whose `Debug` prints `***`), crash output or exports.
 - `.gitignore` will exclude local config and store paths. Fixtures contain only synthetic credentials for local docker containers, clearly marked.
 

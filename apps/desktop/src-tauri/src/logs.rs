@@ -1,5 +1,5 @@
 //! CloudWatch viewer commands. Read-only AWS calls only (see
-//! `stratadb_source_cloudwatch::api`). Results live in memory, bounded, and
+//! `strata_source_cloudwatch::api`). Results live in memory, bounded, and
 //! everything sent to the UI is redacted unless the user reveals one event.
 
 use std::collections::{HashMap, VecDeque};
@@ -7,20 +7,20 @@ use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use stratadb_evidence_sources::redact::redact;
-use stratadb_evidence_sources::{
+use strata_evidence_sources::redact::redact;
+use strata_evidence_sources::{
     CommonFilter, Completeness, CostEstimate, EvidenceSource, Level, QueryRequest, QueryStats,
     TimeRange,
 };
-use stratadb_incidents::{Analysis, EventDetail, Page, PageFilter, ResultSet};
-use stratadb_source_cloudwatch::api::Api;
-use stratadb_source_cloudwatch::config::{CredentialMode, connect_with_keys, validate_config};
-use stratadb_source_cloudwatch::keys::{self as cwkeys, AwsKeys, KeysPreview};
-use stratadb_source_cloudwatch::{
+use strata_incidents::{Analysis, EventDetail, Page, PageFilter, ResultSet};
+use strata_source_cloudwatch::api::Api;
+use strata_source_cloudwatch::config::{CredentialMode, connect_with_keys, validate_config};
+use strata_source_cloudwatch::keys::{self as cwkeys, AwsKeys, KeysPreview};
+use strata_source_cloudwatch::{
     ClientOptions, CloudWatchSource, CwSourceConfig, Follower, InsightsPricing, InsightsResult,
     LogGroupInfo, Validation, discover, estimate_insights_cost, insights, profiles,
 };
-use stratadb_store::repo::{self, SourceRecord};
+use strata_store::repo::{self, SourceRecord};
 use tauri::{AppHandle, Emitter, State};
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
@@ -58,7 +58,7 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-fn src_err(e: stratadb_evidence_sources::SourceError) -> CmdError {
+fn src_err(e: strata_evidence_sources::SourceError) -> CmdError {
     CmdError::Invalid(e.to_string())
 }
 
@@ -146,9 +146,9 @@ async fn put_keys(
     remember: bool,
 ) -> Result<(), CmdError> {
     logs.session_keys.lock().await.remove(name);
-    stratadb_store::secrets::delete_aws(name);
+    strata_store::secrets::delete_aws(name);
     if remember {
-        if !stratadb_store::secrets::store_aws(name, &cwkeys::to_keychain_json(&keys)) {
+        if !strata_store::secrets::store_aws(name, &cwkeys::to_keychain_json(&keys)) {
             return Err(CmdError::Invalid(
                 "no OS keychain is available, so the keys cannot be remembered; untick \"remember\" to use them for this session only".into(),
             ));
@@ -164,7 +164,7 @@ async fn get_keys(logs: &LogsState, name: &str) -> Option<AwsKeys> {
     if let Some(k) = logs.session_keys.lock().await.get(name) {
         return Some(k.clone());
     }
-    stratadb_store::secrets::load_aws(name).and_then(|j| cwkeys::from_keychain_json(&j))
+    strata_store::secrets::load_aws(name).and_then(|j| cwkeys::from_keychain_json(&j))
 }
 
 /// Replace the pasted keys of an existing source (e.g. expired session token).
@@ -217,7 +217,7 @@ pub async fn cw_source_save(
         Some((k, remember)) => put_keys(&logs, &name, k, remember).await?,
         None => {
             logs.session_keys.lock().await.remove(&name);
-            stratadb_store::secrets::delete_aws(&name);
+            strata_store::secrets::delete_aws(&name);
         }
     }
     let now = repo::now_unix();
@@ -253,16 +253,16 @@ pub async fn cw_source_delete(
     blocking(move || store.write(move |c| repo::delete_source(c, &n))).await??;
     logs.clients.lock().await.remove(&name);
     logs.session_keys.lock().await.remove(&name);
-    stratadb_store::secrets::delete_aws(&name);
+    strata_store::secrets::delete_aws(&name);
     Ok(())
 }
 
 pub fn mock_endpoint() -> Option<String> {
-    stratadb_source_cloudwatch::config::mock_endpoint_from_env()
+    strata_source_cloudwatch::config::mock_endpoint_from_env()
 }
 
 fn client_options() -> ClientOptions {
-    stratadb_source_cloudwatch::config::options_from_env()
+    strata_source_cloudwatch::config::options_from_env()
 }
 
 async fn client(state: &AppState, logs: &LogsState, name: &str) -> Result<Api, CmdError> {
@@ -371,7 +371,7 @@ pub struct QueryInput {
 }
 
 #[derive(Debug, Serialize)]
-pub struct QueryView {
+pub(crate) struct QueryView {
     result_id: String,
     completeness: Completeness,
     memory_capped: bool,
@@ -427,7 +427,7 @@ pub async fn cw_query(
         max_api_calls: 2_000,
         max_duration_ms: 120_000,
     };
-    let (tx, mut rx) = tokio::sync::mpsc::channel::<stratadb_evidence_sources::EventBatch>(8);
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<strata_evidence_sources::EventBatch>(8);
     let consumer_token = token.clone();
     let qid = input.query_id.clone();
     let consumer = async move {
@@ -487,6 +487,99 @@ pub async fn cw_query(
         analysis,
         page,
     })
+}
+
+/// Run any evidence source into a stored result set (shared by CloudWatch,
+/// files, Loki and OTLP). Same bounds as `cw_query`: max events, 128 MB of
+/// message text, cancellable through `cw_cancel(query_id)`.
+pub(crate) async fn run_and_store(
+    app: &AppHandle,
+    logs: &LogsState,
+    source: &dyn EvidenceSource,
+    query_id: String,
+    req: QueryRequest,
+) -> Result<QueryView, CmdError> {
+    let token = CancellationToken::new();
+    logs.cancels
+        .lock()
+        .await
+        .insert(query_id.clone(), token.clone());
+    let (start, end, max_events) = (req.range.start_ms, req.range.end_ms, req.max_events);
+    let post = CommonFilter {
+        min_level: req.filter.min_level,
+        text: req.filter.text.clone(),
+        native_pattern: None,
+    };
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<strata_evidence_sources::EventBatch>(8);
+    let consumer_token = token.clone();
+    let qid = query_id.clone();
+    let app2 = app.clone();
+    let consumer = async move {
+        let mut events = Vec::new();
+        let mut bytes = 0usize;
+        let mut capped = false;
+        let mut last_emit = 0usize;
+        while let Some(batch) = rx.recv().await {
+            if capped {
+                continue;
+            }
+            for e in batch {
+                bytes += e.message.len();
+                if bytes > MAX_MESSAGE_BYTES_TOTAL {
+                    capped = true;
+                    consumer_token.cancel();
+                    break;
+                }
+                events.push(e);
+            }
+            if events.len() - last_emit >= 1000 {
+                last_emit = events.len();
+                let _ = app2.emit(
+                    "cw-progress",
+                    Progress {
+                        query_id: qid.clone(),
+                        events: events.len(),
+                    },
+                );
+            }
+        }
+        (events, capped)
+    };
+    let (outcome, (events, memory_capped)) =
+        tokio::join!(source.query(req, tx, token.clone()), consumer);
+    logs.cancels.lock().await.remove(&query_id);
+    let outcome = outcome.map_err(src_err)?;
+    let rs =
+        blocking(move || ResultSet::build_filtered(events, start, end, max_events, &post)).await?;
+    let analysis = rs.analysis().clone();
+    let total = rs.len();
+    let page = rs.page(&PageFilter::default(), 0, FIRST_PAGE);
+    store_result(logs, query_id.clone(), rs).await;
+    Ok(QueryView {
+        result_id: query_id,
+        completeness: outcome.completeness,
+        memory_capped,
+        stats: outcome.stats,
+        warnings: outcome.warnings,
+        total,
+        analysis,
+        page,
+    })
+}
+
+/// A stored result set by id.
+pub(crate) async fn result_set(logs: &LogsState, id: &str) -> Option<Arc<RwLock<ResultSet>>> {
+    logs.results
+        .lock()
+        .await
+        .iter()
+        .find(|(k, _)| k == id)
+        .map(|(_, v)| v.clone())
+}
+
+/// Every stored result set (newest last).
+pub(crate) async fn all_result_sets(logs: &LogsState) -> Vec<(String, Arc<RwLock<ResultSet>>)> {
+    logs.results.lock().await.iter().cloned().collect()
 }
 
 #[tauri::command]
@@ -651,7 +744,7 @@ pub async fn cw_follow_start(
         input.groups,
         input.pattern.filter(|p| !p.trim().is_empty()),
         now - lookback,
-        stratadb_source_cloudwatch::follow::DEFAULT_OVERLAP_MS,
+        strata_source_cloudwatch::follow::DEFAULT_OVERLAP_MS,
     );
     store_result(
         &logs,

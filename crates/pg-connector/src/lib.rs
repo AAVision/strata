@@ -1,6 +1,6 @@
 //! Read-only PostgreSQL connection layer.
 //!
-//! Five independent layers keep StrataDB from writing to a target database
+//! Five independent layers keep Strata from writing to a target database
 //! (`docs/security.md` §2):
 //! 1. a recommended read-only role (checked by [`doctor`]);
 //! 2. session startup parameters (`default_transaction_read_only=on`, timeouts);

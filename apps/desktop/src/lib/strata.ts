@@ -71,16 +71,28 @@ function extent(t: TableEras): [number, number] | null {
   return [first.lo, last.hi];
 }
 
-/** Rows for every table; time-axis tables share one scale so faults line up. */
-export function layout(r: EraReport, width: number): Layout {
+/** Full time extent of the time-axis tables (µs), or null. */
+export function timeExtent(r: EraReport): [number, number] | null {
+  const exts = r.tables
+    .filter((t) => t.axis && t.axis.kind !== "serial")
+    .map(extent)
+    .filter((e): e is [number, number] => e !== null);
+  if (exts.length === 0) return null;
+  return [Math.min(...exts.map((e) => e[0])), Math.max(...exts.map((e) => e[1]))];
+}
+
+/**
+ * Rows for every table; time-axis tables share one scale so faults line up.
+ * `domain` zooms the shared time scale (serial-axis rows keep their full extent).
+ */
+export function layout(r: EraReport, width: number, domain?: [number, number] | null): Layout {
   const x0 = GUTTER;
   const x1 = Math.max(GUTTER + 50, width - PAD_RIGHT);
   const timeTables = r.tables.filter((t) => t.axis && t.axis.kind !== "serial" && t.windows.length > 0);
   let timeScale: Scale | null = null;
-  const exts = timeTables.map(extent).filter((e): e is [number, number] => e !== null);
-  if (exts.length > 0) {
-    const lo = Math.min(...exts.map((e) => e[0]));
-    const hi = Math.max(...exts.map((e) => e[1]));
+  const full = timeTables.length > 0 ? timeExtent(r) : null;
+  if (full) {
+    const [lo, hi] = domain ?? full;
     timeScale = { lo, hi, x0, x1, time: true };
   }
   const rows: RowGeom[] = r.tables.map((t, i) => {

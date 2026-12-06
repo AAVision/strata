@@ -4,7 +4,7 @@
 use aws_sdk_cloudwatchlogs::operation::describe_log_groups::DescribeLogGroupsOutput;
 use aws_sdk_cloudwatchlogs::operation::filter_log_events::FilterLogEventsOutput;
 use aws_sdk_cloudwatchlogs::operation::get_query_results::GetQueryResultsOutput;
-use stratadb_evidence_sources::SourceError;
+use strata_evidence_sources::SourceError;
 
 use crate::error::map_err;
 
@@ -132,7 +132,7 @@ impl Api {
             .map_err(map_err)
     }
 
-    /// logs:StopQuery: stops StrataDB's own query only (cancel / limit reached).
+    /// logs:StopQuery: stops Strata's own query only (cancel / limit reached).
     pub async fn stop_query(&self, query_id: &str) -> Result<(), SourceError> {
         self.logs
             .stop_query()

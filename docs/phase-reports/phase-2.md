@@ -18,7 +18,7 @@ Date: 2026-12-06.
 | In-memory source + fixture loader (generator COPY output parsed into rows) for offline evaluation | `mem.rs`, `fixture.rs` |
 | Report: JSON (with claims: EraAxis, EraBoundary, EraFossil, CrossTableFault) and self-contained HTML (CSP forbids scripts and remote loads) | `report.rs` |
 | Evaluation against `ground_truth.json`: precision, recall, F1 per kind, localisation, interval containment, faults, control table | `eval.rs` |
-| CLI: `stratadb eras NAME [--table] [--axis t=col] [--sensitivity] [--json] [--html]`, `stratadb eval --offline` / `--conn --truth` | `crates/cli/src/eras.rs` |
+| CLI: `strata eras NAME [--table] [--axis t=col] [--sensitivity] [--json] [--html]`, `strata eval --offline` / `--conn --truth` | `crates/cli/src/eras.rs` |
 | Store migration 3 (`era_reports`), keychain-held value-hash key | `crates/store` |
 
 ## Verification I ran (Linux x86_64, Rust 1.97.0)

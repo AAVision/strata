@@ -1,7 +1,7 @@
 //! Read-only AWS CloudWatch Logs adapter.
 //!
 //! * Credentials come from the standard AWS chain (profiles, SSO, env, IMDS),
-//!   optionally with an assumed role. StrataDB stores no AWS secrets.
+//!   optionally with an assumed role. Strata stores no AWS secrets.
 //! * Every AWS call goes through [`api::Api`], whose operations are an
 //!   allow-list of read-only calls (enforced by a unit test).
 //! * Historical queries use `FilterLogEvents` (no per-GB scan charge),

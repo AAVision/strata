@@ -15,7 +15,7 @@ Date: 2026-12-06.
 | Partial-write suspicion: peers = PK neighbours; per child table the peer completion rate and Wilson lower bound; claim only when LB ≥ 0.95, ≥ 50 peers and this row lacks children; EXPLAIN cost guard on peer queries | `logic.rs`, `lib.rs` |
 | Era membership from the latest saved era report: side of each boundary, and whether the row carries a before-only/after-only category (same keyed hashes) → follows / violates | `lib.rs`, `logic.rs` |
 | Timeline (axis value, commit time, linked rows' axis times, era boundaries), claims (RowBiographyEvent), limits | `lib.rs` |
-| CLI `stratadb seance NAME schema.table PK… [--json]`; desktop commands `seance_tables`, `seance_summon`, `seance_reveal`; Séance tab with masked row, reveal, timeline, SVG satellite graph, claims, not-checked, siblings, eras, limits | `crates/cli/src/seance.rs`, `apps/desktop/src-tauri/src/seance.rs`, `src/features/seance/` |
+| CLI `strata seance NAME schema.table PK… [--json]`; desktop commands `seance_tables`, `seance_summon`, `seance_reveal`; Séance tab with masked row, reveal, timeline, SVG satellite graph, claims, not-checked, siblings, eras, limits | `crates/cli/src/seance.rs`, `apps/desktop/src-tauri/src/seance.rs`, `src/features/seance/` |
 
 ## Verification I ran
 

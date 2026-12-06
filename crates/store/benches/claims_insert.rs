@@ -1,6 +1,6 @@
 use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
-use stratadb_core::{Claim, ClaimBuilder, ClaimKind, Evidence, Subject};
-use stratadb_store::{Store, repo};
+use strata_core::{Claim, ClaimBuilder, ClaimKind, Evidence, Subject};
+use strata_store::{Store, repo};
 
 fn claims(n: usize) -> Vec<Claim> {
     (0..n)

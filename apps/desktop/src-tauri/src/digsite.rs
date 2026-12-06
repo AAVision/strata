@@ -6,12 +6,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
-use stratadb_eras::{
+use strata_eras::{
     DbScan, DetectParams, EraReport, ScanEvent, ScanOptions, Sensitivity, ValueHasher,
 };
-use stratadb_pg_connector::explain::CostPolicy;
-use stratadb_profiler::DiscoverOptions;
-use stratadb_store::repo::{self, EraReportMeta};
+use strata_pg_connector::explain::CostPolicy;
+use strata_profiler::DiscoverOptions;
+use strata_store::repo::{self, EraReportMeta};
 use tauri::{AppHandle, Emitter, State};
 use tokio::sync::Mutex;
 
@@ -63,7 +63,7 @@ struct Progress {
 }
 
 fn hasher() -> (ValueHasher, Option<String>) {
-    match stratadb_store::secrets::value_hash_key().and_then(|k| ValueHasher::from_hex(&k)) {
+    match strata_store::secrets::value_hash_key().and_then(|k| ValueHasher::from_hex(&k)) {
         Some(h) => (h, None),
         None => (
             ValueHasher::ephemeral(),
@@ -95,7 +95,7 @@ pub async fn era_scan(
         .insert(input.scan_id.clone(), cancel.clone());
 
     let result = async {
-        let snap = stratadb_profiler::discover(&s.pool, DiscoverOptions::default()).await?;
+        let snap = strata_profiler::discover(&s.pool, DiscoverOptions::default()).await?;
         let opts = DbScan {
             scan: ScanOptions {
                 params: DetectParams::for_sensitivity(input.sensitivity.into()),
@@ -120,20 +120,14 @@ pub async fn era_scan(
                 },
             );
         };
-        let mut report = stratadb_eras::scan_database(
-            &s.pool,
-            &snap,
-            &opts,
-            &h,
-            Some(cancel.clone()),
-            &on_event,
-        )
-        .await
-        .map_err(|e| match e {
-            stratadb_eras::ErasError::Connector(c) => CmdError::Connector(c),
-            stratadb_eras::ErasError::Cancelled => CmdError::Invalid("scan cancelled".into()),
-            other => CmdError::Invalid(other.to_string()),
-        })?;
+        let mut report =
+            strata_eras::scan_database(&s.pool, &snap, &opts, &h, Some(cancel.clone()), &on_event)
+                .await
+                .map_err(|e| match e {
+                    strata_eras::ErasError::Connector(c) => CmdError::Connector(c),
+                    strata_eras::ErasError::Cancelled => CmdError::Invalid("scan cancelled".into()),
+                    other => CmdError::Invalid(other.to_string()),
+                })?;
         if let Some(n) = note {
             report.caveats.push(n);
         }
@@ -227,14 +221,14 @@ pub async fn era_demo(sensitivity: Sens, seed: Option<u64>) -> Result<EraReport,
     let seed = seed.unwrap_or(42);
     let handle = tauri::async_runtime::spawn(async move {
         let (mut tables, _) =
-            stratadb_eras::fixture::generate(seed, stratadb_fixtures::generate::Size::Xs)
+            strata_eras::fixture::generate(seed, strata_fixtures::generate::Size::Xs)
                 .map_err(CmdError::Invalid)?;
         let opts = ScanOptions {
             params: DetectParams::for_sensitivity(sensitivity.into()),
             keep_labels: true,
             ..ScanOptions::default()
         };
-        let mut r = stratadb_eras::scan_fixture(&mut tables, &opts, &ValueHasher::ephemeral())
+        let mut r = strata_eras::scan_fixture(&mut tables, &opts, &ValueHasher::ephemeral())
             .await
             .map_err(|e| CmdError::Invalid(e.to_string()))?;
         r.source =
@@ -254,5 +248,5 @@ pub async fn era_demo(sensitivity: Sens, seed: Option<u64>) -> Result<EraReport,
 /// The report as self-contained HTML (for export; the UI saves it via a download link).
 #[tauri::command]
 pub fn era_report_html(report: EraReport) -> String {
-    stratadb_eras::report::html(&report)
+    strata_eras::report::html(&report)
 }

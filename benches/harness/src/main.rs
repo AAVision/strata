@@ -1,4 +1,4 @@
-//! `stratadb-bench`: macro benchmarks and regression checks.
+//! `strata-bench`: macro benchmarks and regression checks.
 //!
 //! * `store-insert`: local SQLite write throughput (no target database needed).
 //! * `compare`: compare criterion results against a saved baseline and fail on
@@ -15,15 +15,15 @@ use std::time::Instant;
 
 use clap::{Parser, Subcommand};
 use serde::Serialize;
-use stratadb_core::{ClaimBuilder, ClaimKind, Evidence, Subject};
-use stratadb_store::{Store, repo};
+use strata_core::{ClaimBuilder, ClaimKind, Evidence, Subject};
+use strata_store::{Store, repo};
 
 #[cfg(feature = "dhat-heap")]
 #[global_allocator]
 static ALLOC: dhat::Alloc = dhat::Alloc;
 
 #[derive(Debug, Parser)]
-#[command(name = "stratadb-bench")]
+#[command(name = "strata-bench")]
 struct Args {
     #[command(subcommand)]
     cmd: Cmd,

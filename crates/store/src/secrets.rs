@@ -5,7 +5,10 @@
 //!
 //! Shared by the CLI and the desktop app, so both see the same saved passwords.
 
-const SERVICE: &str = "stratadb";
+const SERVICE: &str = "strata";
+/// Keychain service used before the rename from StrataDB; read (and copied to
+/// the new service) when the new one has no entry, and deleted with it.
+const LEGACY_SERVICE: &str = "stratadb";
 
 fn account(keyring_ref: &str) -> String {
     format!("pg:{keyring_ref}")
@@ -81,15 +84,26 @@ pub fn load(keyring_ref: &str) -> Option<String> {
     load_account(&account(keyring_ref))
 }
 
-fn load_account(account: &str) -> Option<String> {
-    let entry = keyring::Entry::new(SERVICE, account).ok()?;
+fn read(service: &str, account: &str) -> Option<String> {
+    let entry = keyring::Entry::new(service, account).ok()?;
     match entry.get_password() {
         Ok(p) => Some(p),
+        Err(keyring::Error::NoEntry) => None,
         Err(e) => {
             tracing::warn!("could not read secret from OS keychain: {e}");
             None
         }
     }
+}
+
+fn load_account(account: &str) -> Option<String> {
+    if let Some(p) = read(SERVICE, account) {
+        return Some(p);
+    }
+    // Entry saved before the rename: copy it to the new service, keep the old one.
+    let p = read(LEGACY_SERVICE, account)?;
+    store_account(account, &p);
+    Some(p)
 }
 
 /// Delete a secret (best effort).
@@ -98,7 +112,9 @@ pub fn delete(keyring_ref: &str) {
 }
 
 fn delete_account(account: &str) {
-    if let Ok(entry) = keyring::Entry::new(SERVICE, account) {
-        let _ = entry.delete_credential();
+    for service in [SERVICE, LEGACY_SERVICE] {
+        if let Ok(entry) = keyring::Entry::new(service, account) {
+            let _ = entry.delete_credential();
+        }
     }
 }

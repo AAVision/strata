@@ -3,7 +3,7 @@
 #   cargo +nightly fuzz run sql_guard -- -max_total_time=300
 # NOT part of the workspace (cargo-fuzz needs nightly sanitizers).
 [package]
-name = "stratadb-fuzz"
+name = "strata-fuzz"
 version = "0.0.0"
 edition = "2024"
 publish = false
@@ -13,7 +13,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-stratadb-pg-connector = { path = "../crates/pg-connector" }
+strata-pg-connector = { path = "../crates/pg-connector" }
 
 [[bin]]
 name = "sql_guard"

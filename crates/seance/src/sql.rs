@@ -2,7 +2,7 @@
 //! Keys are bound as text and cast to the column's catalog type so the
 //! primary-key / foreign-key index can be used.
 
-use stratadb_profiler::schema::{Column, Table};
+use strata_profiler::schema::{Column, Table};
 
 pub fn ident(s: &str) -> String {
     format!("\"{}\"", s.replace('"', "\"\""))
@@ -112,8 +112,8 @@ pub const TRACK_COMMIT_TS: &str = "SELECT current_setting('track_commit_timestam
 #[cfg(test)]
 mod tests {
     use super::*;
-    use stratadb_pg_connector::GuardedQuery;
-    use stratadb_profiler::schema::Column;
+    use strata_pg_connector::GuardedQuery;
+    use strata_profiler::schema::Column;
 
     fn c(name: &str, t: &str) -> Column {
         Column {

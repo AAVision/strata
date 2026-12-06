@@ -3,7 +3,7 @@
 //! descriptions and a confidence score (`eras-design.md` §1.5–2).
 
 use serde::{Deserialize, Serialize};
-use stratadb_core::Band;
+use strata_core::Band;
 
 use crate::axis::{self, Axis};
 use crate::detect::{Change, DetectParams, Fossil, changes, fossils};
@@ -503,7 +503,7 @@ pub fn analyze(
             refine_queries: 0,
             refine_note: None,
             confidence: conf,
-            band: stratadb_core::Confidence::clamped(conf).band(),
+            band: strata_core::Confidence::clamped(conf).band(),
             columns: cols,
             changes,
             basis,

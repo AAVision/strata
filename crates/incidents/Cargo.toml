@@ -1,5 +1,5 @@
 [package]
-name = "stratadb-incidents"
+name = "strata-incidents"
 description = "Source-agnostic error fingerprinting, incident grouping, message patterns and histograms."
 version.workspace = true
 edition.workspace = true
@@ -8,7 +8,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-stratadb-evidence-sources.workspace = true
+strata-evidence-sources.workspace = true
 serde = { version = "1", features = ["derive"] }
 regex = "1"
 serde_json = "1"

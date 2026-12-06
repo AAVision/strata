@@ -27,7 +27,7 @@ export function GuardPanel() {
   return (
     <div className="h-full overflow-auto p-6">
       <p className="mb-3 max-w-2xl text-muted-foreground">
-        Every statement StrataDB sends must pass this guard: one <span className="font-mono">SELECT</span> (or{" "}
+        Every statement Strata sends must pass this guard: one <span className="font-mono">SELECT</span> (or{" "}
         <span className="font-mono">EXPLAIN</span> without ANALYZE), approved functions only, no locking clauses. This
         page checks text offline: nothing is executed, and there is no way to run your own SQL against the database.
       </p>

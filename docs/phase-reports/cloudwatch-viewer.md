@@ -16,7 +16,7 @@ Date: 2026-12-06.
 | CloudWatch adapter: profiles (headers only), SSO / env / assumed role, validate, log groups, FilterLogEvents (3 groups concurrently, newest time slices first, limits, cancel, backpressure), Logs Insights (start/poll/stop, actual cost), rough cost estimate, follow mode (overlap + dedup + gap warnings), error mapping with actionable messages | `crates/source-cloudwatch` |
 | Read-only allow-list test for AWS operations | `source-cloudwatch/src/api.rs` |
 | Desktop Logs mode: sources, group picker, query bar, histogram (click to zoom), Incidents / Events / Patterns / Logs Insights tabs, detail drawer, id pivots, follow, progress events, cancel | `apps/desktop/src/features/logs`, `src-tauri/src/logs.rs` |
-| CLI: `stratadb cw profiles / validate / groups / query / insights` (Insights needs `--yes`) | `crates/cli/src/cw.rs` |
+| CLI: `strata cw profiles / validate / groups / query / insights` (Insights needs `--yes`) | `crates/cli/src/cw.rs` |
 | Fake CloudWatch endpoint with deterministic synthetic logs (history + live), simplified filter patterns, Insights | `fixtures/cw-mock` |
 | Paste access keys (follow-up request): parser for `export`/`set`/`$Env:`/`setx`/credentials-file lines, chains and lost line breaks; validation (AKIA/ASIA id, secret shape, ASIA needs a token); masked preview; memory-only or OS keychain (`aws:<source>`); Update keys; delete removes the keychain item | `source-cloudwatch/src/keys.rs`, `config.rs` (`CredentialMode`, `connect_with_keys`), `store/src/secrets.rs`, `src-tauri/src/logs.rs`, `features/logs/KeysInput.tsx`, `UpdateKeysDialog.tsx` |
 | Store migration 2: `evidence_sources` (no secrets) | `crates/store/migrations/0002_evidence_sources.sql` |
@@ -31,7 +31,7 @@ Date: 2026-12-06.
 | `cargo deny check` | ok, after updating `time` 0.3.45 → 0.3.47 for RUSTSEC-2026-0009 (raises the dependency floor to Rust 1.88) |
 | Desktop backend clippy + tests | clean, 5 passed |
 | Frontend typecheck, lint, tests, build | clean, 11 passed |
-| Desktop app driven with xdotool against `stratadb-cw-mock` (no AWS) | add source → list groups → 6 h query (≈9.9k events → 7 incidents, outage visible) → incident expand with request ids → events + detail drawer → patterns → Insights estimate → follow mode. Screenshots in `docs/screenshots/cloudwatch-*.png` |
+| Desktop app driven with xdotool against `strata-cw-mock` (no AWS) | add source → list groups → 6 h query (≈9.9k events → 7 incidents, outage visible) → incident expand with request ids → events + detail drawer → patterns → Insights estimate → follow mode. Screenshots in `docs/screenshots/cloudwatch-*.png` |
 | CLI against the mock | `cw validate`, `cw groups`, `cw query --level error` |
 
 ## Paste-keys verification (added later the same day)

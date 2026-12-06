@@ -4,10 +4,10 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use stratadb_evidence_sources::multiline::join_continuations;
-use stratadb_evidence_sources::redact::{redact, redact_json};
-use stratadb_evidence_sources::source::post_join_match;
-use stratadb_evidence_sources::{CommonFilter, EvidenceEvent, ExtractedId, Level, RawRef};
+use strata_evidence_sources::multiline::join_continuations;
+use strata_evidence_sources::redact::{redact, redact_json};
+use strata_evidence_sources::source::post_join_match;
+use strata_evidence_sources::{CommonFilter, EvidenceEvent, ExtractedId, Level, RawRef};
 
 use crate::{Analysis, Analyzer, Assignment};
 
@@ -81,6 +81,25 @@ fn preview(msg: &str) -> (String, bool) {
     (first, multiline)
 }
 
+/// Range the histogram and sparklines cover. Normally the requested range;
+/// for open-ended requests (starting at the epoch, as "all time" over files
+/// does, or over 1,000× wider than the data) the data's own extent, so 20,000
+/// events don't land in one bucket. Bounded ranges are never narrowed.
+fn analysis_range(events: &[EvidenceEvent], start_ms: i64, end_ms: i64) -> (i64, i64) {
+    let (Some(first), Some(last)) = (events.first(), events.last()) else {
+        return (start_ms, end_ms);
+    };
+    let lo = first.timestamp_ms.max(start_ms);
+    let hi = last.timestamp_ms.saturating_add(1).min(end_ms).max(lo + 1);
+    let data_span = (hi - lo).max(60_000);
+    let requested = end_ms.saturating_sub(start_ms);
+    if start_ms <= 0 || requested / 1000 > data_span {
+        (lo, lo.saturating_add(data_span))
+    } else {
+        (start_ms, end_ms)
+    }
+}
+
 impl ResultSet {
     /// Sort, join multi-line records, analyze. `max_events` keeps the newest events.
     pub fn build(
@@ -119,7 +138,8 @@ impl ResultSet {
             let drop = events.len() - max_events;
             events.drain(..drop);
         }
-        let mut analyzer = Analyzer::new(start_ms, end_ms);
+        let (a_start, a_end) = analysis_range(&events, start_ms, end_ms);
+        let mut analyzer = Analyzer::new(a_start, a_end);
         let tags = events
             .iter()
             .enumerate()
@@ -140,6 +160,12 @@ impl ResultSet {
         let mut all = self.events;
         all.extend(more);
         Self::build(all, start, end_ms.max(self.end_ms), max_events)
+    }
+
+    /// All events (sorted, joined), for correlation. Messages are unredacted
+    /// in memory; callers must redact before display.
+    pub fn events(&self) -> &[EvidenceEvent] {
+        &self.events
     }
 
     pub fn analysis(&self) -> &Analysis {
@@ -270,7 +296,7 @@ impl ResultSet {
 
 #[cfg(test)]
 mod tests {
-    use stratadb_evidence_sources::{IdKind, IdProvenance, TsProvenance};
+    use strata_evidence_sources::{IdKind, IdProvenance, TsProvenance};
 
     use super::*;
 
@@ -281,7 +307,7 @@ mod tests {
             timestamp_ms: ts,
             ts_provenance: TsProvenance::SourceTimestamp,
             ingestion_ms: None,
-            level: stratadb_evidence_sources::parse::parse_line(msg).level,
+            level: strata_evidence_sources::parse::parse_line(msg).level,
             message: msg.into(),
             truncated: false,
             fields: None,
@@ -426,5 +452,29 @@ mod tests {
             r.page(&PageFilter::default(), 0, 1).rows[0].timestamp_ms,
             99
         );
+    }
+
+    #[test]
+    fn open_ended_range_follows_the_data() {
+        let day = 86_400_000;
+        let evs: Vec<_> = (0..100)
+            .map(|i| {
+                ev(
+                    &format!("e{i}"),
+                    1_700_000_000_000 + i * 60_000,
+                    "INFO ok",
+                    None,
+                )
+            })
+            .collect();
+        // "All time": the histogram spans the data (100 minutes), not 0..2^61.
+        let rs = ResultSet::build(evs.clone(), 0, i64::MAX / 4, 1000);
+        let a = rs.analysis();
+        assert_eq!(a.histogram[0].start_ms, 1_700_000_000_000);
+        assert!(a.histogram.iter().filter(|b| b.info > 0).count() > 10);
+        // A bounded request keeps its own range even when the data is sparse.
+        let start = 1_700_000_000_000 - day;
+        let rs = ResultSet::build(evs, start, start + 2 * day, 1000);
+        assert_eq!(rs.analysis().histogram[0].start_ms, start);
     }
 }

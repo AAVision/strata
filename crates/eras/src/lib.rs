@@ -27,9 +27,9 @@ pub mod table;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use stratadb_pg_connector::explain::CostPolicy;
-use stratadb_pg_connector::{ConnectorError, ReadOnlyPool};
-use stratadb_profiler::schema::{CatalogSnapshot, Table};
+use strata_pg_connector::explain::CostPolicy;
+use strata_pg_connector::{ConnectorError, ReadOnlyPool};
+use strata_profiler::schema::{CatalogSnapshot, Table};
 
 pub use detect::{DetectParams, Sensitivity};
 pub use hash::ValueHasher;
@@ -42,7 +42,7 @@ pub enum ErasError {
     #[error(transparent)]
     Connector(#[from] ConnectorError),
     #[error("query rejected by the SQL guard: {0}")]
-    Guard(#[from] stratadb_pg_connector::guard::GuardError),
+    Guard(#[from] strata_pg_connector::guard::GuardError),
     #[error("cancelled")]
     Cancelled,
     #[error("{0}")]

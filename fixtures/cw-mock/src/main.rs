@@ -1,5 +1,5 @@
-//! `stratadb-cw-mock`: serve the synthetic logs as a fake CloudWatch Logs + STS endpoint
-//! on 127.0.0.1 only. Point StrataDB at it with STRATADB_CW_ENDPOINT=http://127.0.0.1:4599.
+//! `strata-cw-mock`: serve the synthetic logs as a fake CloudWatch Logs + STS endpoint
+//! on 127.0.0.1 only. Point Strata at it with STRATA_CW_ENDPOINT=http://127.0.0.1:4599.
 #![forbid(unsafe_code)]
 #![allow(clippy::print_stdout)]
 
@@ -7,13 +7,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::Parser;
 use serde_json::{Value, json};
-use stratadb_cw_mock::{GROUPS, events_between, matches_pattern};
+use strata_cw_mock::{GROUPS, events_between, matches_pattern};
 use wiremock::matchers::{body_string_contains, header, method};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "stratadb-cw-mock",
+    name = "strata-cw-mock",
     about = "Fake CloudWatch Logs endpoint with synthetic logs (local testing only)"
 )]
 struct Args {
@@ -156,7 +156,7 @@ async fn main() {
     Mock::given(method("POST"))
         .and(body_string_contains("Action=GetCallerIdentity"))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
-            "<GetCallerIdentityResponse xmlns=\"https://sts.amazonaws.com/doc/2011-06-15/\"><GetCallerIdentityResult><Arn>arn:aws:iam::000000000000:user/stratadb-mock</Arn><UserId>AIDAMOCK</UserId><Account>000000000000</Account></GetCallerIdentityResult><ResponseMetadata><RequestId>mock</RequestId></ResponseMetadata></GetCallerIdentityResponse>",
+            "<GetCallerIdentityResponse xmlns=\"https://sts.amazonaws.com/doc/2011-06-15/\"><GetCallerIdentityResult><Arn>arn:aws:iam::000000000000:user/strata-mock</Arn><UserId>AIDAMOCK</UserId><Account>000000000000</Account></GetCallerIdentityResult><ResponseMetadata><RequestId>mock</RequestId></ResponseMetadata></GetCallerIdentityResponse>",
             "text/xml",
         ))
         .mount(&server)
@@ -187,7 +187,7 @@ async fn main() {
         .mount(&server)
         .await;
     println!(
-        "stratadb-cw-mock listening on {} (synthetic data, local only)",
+        "strata-cw-mock listening on {} (synthetic data, local only)",
         server.uri()
     );
     println!("database-outage burst: 3h ago, 20 minutes long. Ctrl-C to stop.");

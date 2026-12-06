@@ -1,5 +1,5 @@
 [package]
-name = "stratadb-fixtures"
+name = "strata-fixtures"
 description = "Synthetic messy PostgreSQL database generator with ground truth. Writes ONLY to a local fixture database."
 version.workspace = true
 edition.workspace = true
@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
 
-# Deliberately does NOT depend on stratadb-pg-connector: this is the only code in
+# Deliberately does NOT depend on strata-pg-connector: this is the only code in
 # the repository that writes to a database, and it is kept on a separate path.
 
 [dependencies]

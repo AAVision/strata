@@ -6,9 +6,9 @@
 //! with the EXPLAIN cost guard, so a missing index cannot turn sampling into
 //! repeated full scans.
 
-use stratadb_pg_connector::explain::{CostPolicy, estimate};
-use stratadb_pg_connector::{GuardedQuery, ReadOnlyPool, Row};
-use stratadb_profiler::schema::Table;
+use strata_pg_connector::explain::{CostPolicy, estimate};
+use strata_pg_connector::{GuardedQuery, ReadOnlyPool, Row};
+use strata_profiler::schema::Table;
 
 use crate::ErasError;
 use crate::axis::{Axis, AxisKind, parse_pg_timestamp, uuidv7_lower_bound, uuidv7_millis};

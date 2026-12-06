@@ -137,6 +137,11 @@ fn last_id_before(t: i64, n: u64) -> u64 {
 
 pub const ORPHAN_ORDER_ID_BASE: u64 = 900_000_000;
 
+/// `created_at` of customer `id` (same value the customers stream writes).
+pub fn customer_created_at(seed: u64, counts: &Counts, id: u64) -> i64 {
+    time_for(seed, TAG_CUSTOMER, id, counts.customers)
+}
+
 /// Per-order facts shared by the orders, order_items and payments streams.
 #[derive(Debug, Clone)]
 pub struct OrderFacts {

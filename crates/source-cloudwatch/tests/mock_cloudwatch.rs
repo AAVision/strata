@@ -4,11 +4,11 @@
 use std::time::Duration;
 
 use serde_json::json;
-use stratadb_evidence_sources::{
+use strata_evidence_sources::{
     CommonFilter, Completeness, EvidenceSource, Level, QueryRequest, TimeRange,
 };
-use stratadb_source_cloudwatch::config::connect;
-use stratadb_source_cloudwatch::{
+use strata_source_cloudwatch::config::connect;
+use strata_source_cloudwatch::{
     ClientOptions, CloudWatchSource, CwSourceConfig, Follower, discover, insights,
 };
 use tokio_util::sync::CancellationToken;
@@ -25,13 +25,13 @@ fn ok(body: serde_json::Value) -> ResponseTemplate {
     ResponseTemplate::new(200).set_body_raw(body.to_string(), JSON)
 }
 
-async fn api(server: &MockServer) -> stratadb_source_cloudwatch::api::Api {
+async fn api(server: &MockServer) -> strata_source_cloudwatch::api::Api {
     let cfg = CwSourceConfig {
         name: "mock".into(),
         profile: None,
         region: "us-east-1".into(),
         role_arn: None,
-        credentials: stratadb_source_cloudwatch::config::CredentialMode::Chain,
+        credentials: strata_source_cloudwatch::config::CredentialMode::Chain,
     };
     let opts = ClientOptions {
         max_attempts: 4,
@@ -66,8 +66,8 @@ async fn collect(
     src: &CloudWatchSource,
     r: QueryRequest,
 ) -> (
-    Vec<stratadb_evidence_sources::EvidenceEvent>,
-    stratadb_evidence_sources::QueryOutcome,
+    Vec<strata_evidence_sources::EvidenceEvent>,
+    strata_evidence_sources::QueryOutcome,
 ) {
     let (tx, mut rx) = tokio::sync::mpsc::channel(2); // small: exercises backpressure
     let consumer = tokio::spawn(async move {
@@ -382,13 +382,13 @@ async fn pasted_keys_are_used_to_sign_requests() {
         .mount(&server)
         .await;
     let pasted = "export AWS_ACCESS_KEY_ID=\"AKIAIOSFODNN7EXAMPLE\"\nexport AWS_SECRET_ACCESS_KEY=\"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\"\nexport AWS_SESSION_TOKEN=\"\"";
-    let (keys, _) = stratadb_source_cloudwatch::keys::parse(pasted).expect("parse");
+    let (keys, _) = strata_source_cloudwatch::keys::parse(pasted).expect("parse");
     let cfg = CwSourceConfig {
         name: "keys".into(),
         profile: None,
         region: "us-east-1".into(),
         role_arn: None,
-        credentials: stratadb_source_cloudwatch::config::CredentialMode::PastedKeys,
+        credentials: strata_source_cloudwatch::config::CredentialMode::PastedKeys,
     };
     let opts = ClientOptions {
         max_attempts: 1,
@@ -398,7 +398,7 @@ async fn pasted_keys_are_used_to_sign_requests() {
         endpoint_url: Some(server.uri()),
         static_test_credentials: false,
     };
-    let a = stratadb_source_cloudwatch::config::connect_with_keys(&cfg, &opts, Some(&keys))
+    let a = strata_source_cloudwatch::config::connect_with_keys(&cfg, &opts, Some(&keys))
         .await
         .expect("client");
     let (groups, _) = discover::list_log_groups(&a, None, 10)
@@ -407,7 +407,7 @@ async fn pasted_keys_are_used_to_sign_requests() {
     assert_eq!(groups[0].name, "/signed/with/pasted/keys");
     // And a pasted-keys source without keys refuses to fall back to other credentials.
     assert!(
-        stratadb_source_cloudwatch::config::connect_with_keys(&cfg, &opts, None)
+        strata_source_cloudwatch::config::connect_with_keys(&cfg, &opts, None)
             .await
             .is_err()
     );

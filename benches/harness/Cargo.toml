@@ -1,5 +1,5 @@
 [package]
-name = "stratadb-bench"
+name = "strata-bench"
 description = "Benchmark harness: macro benchmarks, memory reporting and regression comparison."
 version.workspace = true
 edition.workspace = true
@@ -8,8 +8,8 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-stratadb-core.workspace = true
-stratadb-store.workspace = true
+strata-core.workspace = true
+strata-store.workspace = true
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

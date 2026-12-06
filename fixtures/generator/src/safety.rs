@@ -1,10 +1,12 @@
 //! The generator refuses to write anywhere except a local database whose name
-//! starts with `stratadb_fixture`. This protects against pointing it at a real
+//! starts with `strata_fixture`. This protects against pointing it at a real
 //! database by mistake.
 
 use std::fmt;
 
-pub const REQUIRED_DB_PREFIX: &str = "stratadb_fixture";
+pub const REQUIRED_DB_PREFIX: &str = "strata_fixture";
+/// Accepted too, for fixture databases created before the rename from StrataDB.
+pub const LEGACY_DB_PREFIX: &str = "stratadb_fixture";
 const LOCAL_HOSTS: [&str; 4] = ["localhost", "127.0.0.1", "::1", "[::1]"];
 
 #[derive(Debug, PartialEq, Eq)]
@@ -25,7 +27,7 @@ pub fn check_target(host: &str, dbname: &str) -> Result<(), UnsafeTarget> {
             "host '{host}' is not local (allowed: localhost, 127.0.0.1, ::1)"
         )));
     }
-    if !dbname.starts_with(REQUIRED_DB_PREFIX) {
+    if !dbname.starts_with(REQUIRED_DB_PREFIX) && !dbname.starts_with(LEGACY_DB_PREFIX) {
         return Err(UnsafeTarget(format!(
             "database '{dbname}' does not start with '{REQUIRED_DB_PREFIX}'"
         )));
@@ -39,14 +41,14 @@ mod tests {
 
     #[test]
     fn only_local_fixture_databases() {
-        assert!(check_target("localhost", "stratadb_fixture").is_ok());
-        assert!(check_target("127.0.0.1", "stratadb_fixture_s").is_ok());
-        assert!(check_target("::1", "stratadb_fixture").is_ok());
-        assert!(check_target("LOCALHOST", "stratadb_fixture").is_ok());
-        assert!(check_target("db.prod.internal", "stratadb_fixture").is_err());
-        assert!(check_target("10.0.0.5", "stratadb_fixture").is_err());
+        assert!(check_target("localhost", "strata_fixture").is_ok());
+        assert!(check_target("127.0.0.1", "strata_fixture_s").is_ok());
+        assert!(check_target("::1", "strata_fixture").is_ok());
+        assert!(check_target("LOCALHOST", "strata_fixture").is_ok());
+        assert!(check_target("db.prod.internal", "strata_fixture").is_err());
+        assert!(check_target("10.0.0.5", "strata_fixture").is_err());
         assert!(check_target("localhost", "app").is_err());
-        assert!(check_target("localhost", "my_stratadb_fixture").is_err());
-        assert!(check_target("localhost.evil.com", "stratadb_fixture").is_err());
+        assert!(check_target("localhost", "my_strata_fixture").is_err());
+        assert!(check_target("localhost.evil.com", "strata_fixture").is_err());
     }
 }

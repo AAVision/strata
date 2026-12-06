@@ -1,4 +1,4 @@
-//! `stratadb` command-line interface.
+//! `strata` command-line interface.
 #![forbid(unsafe_code)]
 #![allow(clippy::print_stdout)] // a CLI prints to stdout by design
 
@@ -13,17 +13,17 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
-use stratadb_pg_connector::SessionLimits;
+use strata_pg_connector::SessionLimits;
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "stratadb",
+    name = "strata",
     version,
     about = "Read-only PostgreSQL archaeology and log investigation"
 )]
 struct Cli {
     /// Local metadata store (SQLite). Defaults to the OS app-data directory.
-    #[arg(long, env = "STRATADB_STORE", global = true)]
+    #[arg(long, env = "STRATA_STORE", global = true)]
     store: Option<PathBuf>,
 
     /// statement_timeout for every query against the target, in seconds.
@@ -85,9 +85,9 @@ enum ConnCommand {
     /// A password inside the URL goes to the OS keychain; the URL itself is never stored.
     Add {
         name: String,
-        /// postgres://user[:password]@host[:port]/db[?sslmode=...]. Prefer the STRATADB_URL
+        /// postgres://user[:password]@host[:port]/db[?sslmode=...]. Prefer the STRATA_URL
         /// environment variable over the flag if the URL contains a password (shell history).
-        #[arg(long, env = "STRATADB_URL", conflicts_with_all = ["host", "db", "user"])]
+        #[arg(long, env = "STRATA_URL", conflicts_with_all = ["host", "db", "user"])]
         url: Option<String>,
         #[arg(long, required_unless_present = "url")]
         host: Option<String>,
@@ -130,14 +130,17 @@ fn init_tracing(verbosity: u8) {
 }
 
 fn default_store_path() -> Result<PathBuf, commands::CliError> {
-    stratadb_store::default_path().ok_or_else(|| {
+    strata_store::default_path().ok_or_else(|| {
         commands::CliError::Usage("cannot determine app-data dir; pass --store".into())
     })
 }
 
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let mut cli = Cli::parse();
+    if cli.store.is_none() {
+        cli.store = strata_core::env::var("STORE").map(PathBuf::from);
+    }
     init_tracing(cli.verbose);
     let limits = SessionLimits {
         statement_timeout: Duration::from_secs(cli.statement_timeout),
@@ -157,7 +160,7 @@ async fn main() -> ExitCode {
                 Ok(ExitCode::SUCCESS)
             }
             Command::Conn(c) => {
-                let store = stratadb_store::Store::open(&store_path)?;
+                let store = strata_store::Store::open(&store_path)?;
                 match c {
                     ConnCommand::Add {
                         name,
@@ -169,7 +172,7 @@ async fn main() -> ExitCode {
                         sslmode,
                         ssl_root_cert,
                         no_password,
-                    } => match url {
+                    } => match url.or_else(|| strata_core::env::var("URL")) {
                         Some(u) => commands::conn_add_url(&store, &name, &u, !no_password),
                         None => commands::conn_add(
                             &store,
@@ -190,19 +193,19 @@ async fn main() -> ExitCode {
                 }
             }
             Command::Eras(a) => {
-                let store = stratadb_store::Store::open(&store_path)?;
+                let store = strata_store::Store::open(&store_path)?;
                 eras::eras(&store, a, limits).await
             }
             Command::Seance(a) => {
-                let store = stratadb_store::Store::open(&store_path)?;
+                let store = strata_store::Store::open(&store_path)?;
                 seance::seance(&store, a, limits).await
             }
             Command::Eval(a) => {
-                let store = stratadb_store::Store::open(&store_path)?;
+                let store = strata_store::Store::open(&store_path)?;
                 eras::eval(&store, a, limits).await
             }
             Command::Doctor { name, json } => {
-                let store = stratadb_store::Store::open(&store_path)?;
+                let store = strata_store::Store::open(&store_path)?;
                 commands::doctor(&store, &name, limits, json).await
             }
             Command::Schema {
@@ -211,7 +214,7 @@ async fn main() -> ExitCode {
                 no_save,
                 max_tables,
             } => {
-                let store = stratadb_store::Store::open(&store_path)?;
+                let store = strata_store::Store::open(&store_path)?;
                 commands::schema(&store, &name, limits, json, !no_save, max_tables).await
             }
         }

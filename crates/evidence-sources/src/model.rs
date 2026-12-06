@@ -43,6 +43,11 @@ pub enum TsProvenance {
         name: String,
     },
     IngestionTime,
+    /// A timestamp at the start of a plain-text line.
+    LinePrefix,
+    /// No timestamp of its own: inherited from the previous event in the same file
+    /// (typically a continuation line).
+    Inherited,
 }
 
 /// Pointer to the original event. Never a stored copy of sensitive text.
@@ -60,6 +65,18 @@ pub enum RawRef {
         path: String,
         byte_offset: u64,
         byte_len: u32,
+    },
+    Loki {
+        endpoint: String,
+        labels_hash: u64,
+        ts_ns: String,
+        line_hash: u64,
+    },
+    Otlp {
+        origin: String,
+        resource_idx: u32,
+        scope_idx: u32,
+        record_idx: u32,
     },
 }
 

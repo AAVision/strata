@@ -4,6 +4,8 @@
 //! See `docs/evidence-sources.md`.
 #![forbid(unsafe_code)]
 
+pub mod build;
+pub mod contract;
 pub mod ids;
 pub mod model;
 pub mod multiline;

@@ -3,5 +3,5 @@
 #![forbid(unsafe_code)]
 
 fn main() {
-    stratadb_desktop_lib::run();
+    strata_desktop_lib::run();
 }

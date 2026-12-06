@@ -42,6 +42,11 @@ static TRACEPARENT: LazyLock<Regex> = LazyLock::new(|| {
 static REQUEST_ID_TEXT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(?:request[_ -]?id|x-request-id|req_id)[\s:=\x22']+([A-Za-z0-9][A-Za-z0-9._-]{7,63})").expect("valid regex")
 });
+/// `order_id=123`, `customer_id: "c-9"` in plain text.
+static ENTITY_KV: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"\b([a-z][a-z0-9]{1,30})_id\s*[=:]\s*"?([A-Za-z0-9][A-Za-z0-9_-]{0,63})"#)
+        .expect("valid regex")
+});
 static CELERY_TASK: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\bTask [\w.]+\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]")
         .expect("valid regex")
@@ -155,6 +160,23 @@ pub fn extract(
             IdProvenance::Pattern,
         );
     }
+    if fields.is_none() {
+        for c in ENTITY_KV.captures_iter(text).take(8) {
+            let entity = c[1].to_ascii_lowercase();
+            if matches!(
+                entity.as_str(),
+                "request" | "req" | "trace" | "span" | "task"
+            ) {
+                continue;
+            }
+            acc.push(
+                IdKind::Entity(entity.clone()),
+                c[2].to_owned(),
+                &format!("{entity}_id text"),
+                IdProvenance::Pattern,
+            );
+        }
+    }
     for c in CELERY_TASK.captures_iter(text).take(4) {
         acc.push(
             IdKind::Task,
@@ -183,6 +205,22 @@ mod tests {
         assert!(has(IdKind::Entity("order".into()), "42"));
         assert!(has(IdKind::Entity("user".into()), "u-9"));
         assert_eq!(ids.len(), 4);
+    }
+
+    #[test]
+    fn entity_key_values_in_text() {
+        let ids = extract(
+            None,
+            "Task shop.tasks.charge[x] succeeded in 0.1s: None order_id=123 customer_id: \"c-9\" request_id=abcdefgh1",
+            None,
+        );
+        let has = |k: IdKind, v: &str| ids.iter().any(|i| i.kind == k && i.value == v);
+        assert!(has(IdKind::Entity("order".into()), "123"));
+        assert!(has(IdKind::Entity("customer".into()), "c-9"));
+        assert!(
+            !ids.iter()
+                .any(|i| i.kind == IdKind::Entity("request".into()))
+        );
     }
 
     #[test]

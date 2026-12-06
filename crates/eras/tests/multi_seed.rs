@@ -1,9 +1,9 @@
 //! Same pipeline over several seeds and every sensitivity. Prints the table;
 //! asserts regression floors. Run with --release (about a minute).
 
-use stratadb_eras::eval::{Truth, evaluate, markdown};
-use stratadb_eras::{DetectParams, ScanOptions, Sensitivity, ValueHasher, fixture, scan_fixture};
-use stratadb_fixtures::generate::Size;
+use strata_eras::eval::{Truth, evaluate, markdown};
+use strata_eras::{DetectParams, ScanOptions, Sensitivity, ValueHasher, fixture, scan_fixture};
+use strata_fixtures::generate::Size;
 
 #[tokio::test]
 #[ignore = "slow in debug builds; run with --release -- --ignored"]
@@ -12,7 +12,7 @@ async fn several_seeds_all_sensitivities() {
     for seed in [1u64, 7, 42, 1234, 99_999] {
         for sens in Sensitivity::ALL {
             let (mut tables, stats) = fixture::generate(seed, Size::Xs).expect("generate");
-            let tf = stratadb_fixtures::truth::build(seed, Size::Xs, &stats);
+            let tf = strata_fixtures::truth::build(seed, Size::Xs, &stats);
             let truth: Truth =
                 serde_json::from_value(serde_json::to_value(&tf).expect("j")).expect("t");
             let opts = ScanOptions {

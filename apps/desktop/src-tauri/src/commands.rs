@@ -6,12 +6,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
-use stratadb_core::Claim;
-use stratadb_pg_connector::doctor::SafetyReport;
-use stratadb_pg_connector::{ConnectionConfig, ReadOnlyPool, SslMode, UrlPreview};
-use stratadb_profiler::{CatalogSnapshot, DiscoverOptions};
-use stratadb_store::repo::{self, ConnectionRecord};
-use stratadb_store::{Store, secrets};
+use strata_core::Claim;
+use strata_pg_connector::doctor::SafetyReport;
+use strata_pg_connector::{ConnectionConfig, ReadOnlyPool, SslMode, UrlPreview};
+use strata_profiler::{CatalogSnapshot, DiscoverOptions};
+use strata_store::repo::{self, ConnectionRecord};
+use strata_store::{Store, secrets};
 use tauri::State;
 
 use crate::error::CmdError;
@@ -22,7 +22,7 @@ const PHASE: &str = "2–4 + logs";
 async fn blocking<R, F>(store: &Store, f: F) -> Result<R, CmdError>
 where
     R: Send + 'static,
-    F: FnOnce(&Store) -> Result<R, stratadb_store::StoreError> + Send + 'static,
+    F: FnOnce(&Store) -> Result<R, strata_store::StoreError> + Send + 'static,
 {
     let s = store.clone();
     tauri::async_runtime::spawn_blocking(move || f(&s))
@@ -45,7 +45,7 @@ pub struct AppInfo {
     version: &'static str,
     phase: &'static str,
     store_path: String,
-    /// Set when CloudWatch calls go to a local mock (STRATADB_CW_ENDPOINT).
+    /// Set when CloudWatch calls go to a local mock (STRATA_CW_ENDPOINT).
     cloudwatch_mock: Option<String>,
 }
 
@@ -82,7 +82,7 @@ pub enum Target {
 fn resolve(target: Target) -> Result<(ConnectionConfig, Option<SecretString>), CmdError> {
     match target {
         Target::Url { url } => {
-            let p = stratadb_pg_connector::parse_postgres_url(&url)?;
+            let p = strata_pg_connector::parse_postgres_url(&url)?;
             Ok((p.config, p.password))
         }
         Target::Fields {
@@ -127,7 +127,7 @@ fn secret(p: Option<String>) -> Option<SecretString> {
 
 #[tauri::command]
 pub fn preview_url(url: String) -> Result<UrlPreview, CmdError> {
-    Ok(stratadb_pg_connector::url::preview(&url)?)
+    Ok(strata_pg_connector::url::preview(&url)?)
 }
 
 // ---------------------------------------------------------------- saved connections
@@ -308,7 +308,7 @@ pub async fn connect(
             url,
         } => {
             let url_pw = match url {
-                Some(u) => stratadb_pg_connector::parse_postgres_url(&u)?.password,
+                Some(u) => strata_pg_connector::parse_postgres_url(&u)?.password,
                 None => None,
             };
             let n = name.clone();
@@ -389,7 +389,7 @@ pub async fn run_doctor(
     session_id: String,
 ) -> Result<SafetyReport, CmdError> {
     let s = session(&state, &session_id).await?;
-    let report = stratadb_pg_connector::doctor::doctor(&s.pool).await?;
+    let report = strata_pg_connector::doctor::doctor(&s.pool).await?;
     if let Some(id) = s.connection_id {
         let fp = format!("{}:{}", report.database, report.server_version_num);
         let claims = report.claims.clone();
@@ -420,7 +420,7 @@ pub async fn discover_schema(
 ) -> Result<SchemaView, CmdError> {
     let s = session(&state, &session_id).await?;
     let max_tables = max_tables.unwrap_or(10_000).clamp(1, 100_000);
-    let snapshot = stratadb_profiler::discover(&s.pool, DiscoverOptions { max_tables }).await?;
+    let snapshot = strata_profiler::discover(&s.pool, DiscoverOptions { max_tables }).await?;
     let claims = snapshot.claims()?;
     let saved = s.connection_id.is_some();
     if let Some(id) = s.connection_id {
@@ -459,7 +459,7 @@ pub fn check_sql(sql: String) -> GuardResult {
             reason: Some("statement longer than 100 kB".into()),
         };
     }
-    match stratadb_pg_connector::guard::check(&sql) {
+    match strata_pg_connector::guard::check(&sql) {
         Ok(()) => GuardResult {
             accepted: true,
             reason: None,

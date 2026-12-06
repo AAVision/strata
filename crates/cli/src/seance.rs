@@ -1,12 +1,12 @@
-//! `stratadb seance`: the biography of one row.
+//! `strata seance`: the biography of one row.
 
 use std::process::ExitCode;
 
 use clap::Args;
-use stratadb_eras::{EraReport, ValueHasher};
-use stratadb_pg_connector::SessionLimits;
-use stratadb_profiler::schema::DiscoverOptions;
-use stratadb_store::{Store, repo};
+use strata_eras::{EraReport, ValueHasher};
+use strata_pg_connector::SessionLimits;
+use strata_profiler::schema::DiscoverOptions;
+use strata_store::{Store, repo};
 
 use crate::commands::{CliError, open_pool};
 
@@ -43,11 +43,11 @@ pub async fn seance(
     limits: SessionLimits,
 ) -> Result<ExitCode, CliError> {
     let (rec, pool) = open_pool(store, &a.name, limits).await?;
-    let snap = stratadb_profiler::discover(&pool, DiscoverOptions::default()).await?;
+    let snap = strata_profiler::discover(&pool, DiscoverOptions::default()).await?;
     let report = latest_era_report(store, &rec.id);
-    let hasher = stratadb_store::secrets::value_hash_key().and_then(|k| ValueHasher::from_hex(&k));
-    let req = stratadb_seance::Request::new(a.table.clone(), a.pk.clone());
-    let bio = stratadb_seance::summon(&pool, &snap, &req, report.as_ref(), hasher.as_ref())
+    let hasher = strata_store::secrets::value_hash_key().and_then(|k| ValueHasher::from_hex(&k));
+    let req = strata_seance::Request::new(a.table.clone(), a.pk.clone());
+    let bio = strata_seance::summon(&pool, &snap, &req, report.as_ref(), hasher.as_ref())
         .await
         .map_err(|e| CliError::Usage(e.to_string()))?;
     pool.close().await;
@@ -110,7 +110,7 @@ pub async fn seance(
         println!(
             "  [{:?}{}] {}",
             c.status,
-            if c.status == stratadb_core::Status::Inferred {
+            if c.status == strata_core::Status::Inferred {
                 format!(" {:.2}", c.confidence.value())
             } else {
                 String::new()

@@ -5,8 +5,8 @@ The UI links each caveat badge to its entry here. Codes are stable.
 | Code | Limit |
 |---|---|
 | `ABSENCE_NOT_PROOF` | Not finding evidence (no log line, no child row, no boundary) does not show that something didn't happen. It may not have been recorded, may be outside retention, or may lie outside what was searched. |
-| `LOGS_ONLY_WHAT_WAS_LOGGED` | Logs and traces show only what the application chose to log. StrataDB cannot know the exact code path, every record modified, unlogged transformations, or lineage that was never recorded. |
-| `NO_CAUSES` | StrataDB reports co-occurrence and change, never historical causes. A boundary near a deploy-time incident is a co-occurrence. |
+| `LOGS_ONLY_WHAT_WAS_LOGGED` | Logs and traces show only what the application chose to log. Strata cannot know the exact code path, every record modified, unlogged transformations, or lineage that was never recorded. |
+| `NO_CAUSES` | Strata reports co-occurrence and change, never historical causes. A boundary near a deploy-time incident is a co-occurrence. |
 | `SAMPLED` | The result comes from a sample. See the scan's sampling mode, its bias note and the error bounds of the sketches used. |
 | `STATS_STALE` | The window plan used `pg_stats`, which is only as current as the last ANALYZE. |
 | `SNAPSHOT_DRIFT` | Windows were read in separate short transactions, so concurrent changes can appear inconsistently. |

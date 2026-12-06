@@ -15,12 +15,12 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
-use stratadb_core::{Claim, ClaimBuilder, ClaimKind, Confidence, Evidence, LimitCode, Subject};
-use stratadb_eras::axis::{self, AxisKind, parse_pg_timestamp, uuidv7_millis};
-use stratadb_eras::{EraReport, ValueHasher};
-use stratadb_pg_connector::explain::{CostPolicy, fetch_all_checked};
-use stratadb_pg_connector::{Bind, ConnectorError, GuardedQuery, ReadOnlyPool, Row};
-use stratadb_profiler::schema::{CatalogSnapshot, Column, Table};
+use strata_core::{Claim, ClaimBuilder, ClaimKind, Confidence, Evidence, LimitCode, Subject};
+use strata_eras::axis::{self, AxisKind, parse_pg_timestamp, uuidv7_millis};
+use strata_eras::{EraReport, ValueHasher};
+use strata_pg_connector::explain::{CostPolicy, fetch_all_checked};
+use strata_pg_connector::{Bind, ConnectorError, GuardedQuery, ReadOnlyPool, Row};
+use strata_profiler::schema::{CatalogSnapshot, Column, Table};
 
 pub use logic::{EraMembership, Reliability, SiblingCheck, XminClass};
 
@@ -29,7 +29,7 @@ pub enum SeanceError {
     #[error(transparent)]
     Connector(#[from] ConnectorError),
     #[error("query rejected by the SQL guard: {0}")]
-    Guard(#[from] stratadb_pg_connector::guard::GuardError),
+    Guard(#[from] strata_pg_connector::guard::GuardError),
     #[error("{0}")]
     Invalid(String),
 }
@@ -93,7 +93,7 @@ pub struct Linked {
     pub same_xmin: bool,
     pub axis_column: Option<String>,
     pub axis_value: Option<String>,
-    pub status: stratadb_core::Status,
+    pub status: strata_core::Status,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -109,8 +109,22 @@ pub struct TimelineEvent {
     pub at: Option<String>,
     pub at_us: Option<i64>,
     pub label: String,
-    pub status: stratadb_core::Status,
+    pub status: strata_core::Status,
     pub source: String,
+}
+
+/// A log or trace record whose extracted ids match this row (Phase 5e).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Mention {
+    pub source_id: String,
+    pub event_id: String,
+    pub ts_ms: i64,
+    pub level: Option<String>,
+    /// Redacted first line of the message.
+    pub preview: String,
+    /// The field or pattern the id came from (`order_id`, `order_id text`).
+    pub via: String,
+    pub weak_id: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -139,6 +153,88 @@ pub struct Biography {
     pub claims: Vec<Claim>,
     pub limits: Vec<String>,
     pub stats: Stats,
+    /// Log/trace records mentioning this row, from result sets open in the app.
+    #[serde(default)]
+    pub mentions: Vec<Mention>,
+}
+
+impl Biography {
+    /// Add evidence records that mention this row: timeline entries (OBSERVED:
+    /// the id string matched) and one INFERRED claim (the id→table mapping is a guess).
+    pub fn attach_mentions(&mut self, mut mentions: Vec<Mention>, mapping_note: &str) {
+        if mentions.is_empty() {
+            return;
+        }
+        mentions.sort_by_key(|m| m.ts_ms);
+        mentions.truncate(200);
+        for m in mentions.iter().take(50) {
+            self.timeline.push(TimelineEvent {
+                at: Some(axis::format_micros(m.ts_ms * 1000)),
+                at_us: Some(m.ts_ms * 1000),
+                label: format!("{} record: {}", m.source_id, m.preview),
+                status: strata_core::Status::Observed,
+                source: format!("{} via {}", m.event_id, m.via),
+            });
+        }
+        self.timeline.sort_by_key(|e| e.at_us.unwrap_or(i64::MAX));
+        let (schema, table) = self
+            .table
+            .split_once('.')
+            .map_or((String::new(), self.table.clone()), |(a, b)| {
+                (a.to_owned(), b.to_owned())
+            });
+        let weak = mentions.iter().any(|m| m.weak_id);
+        let mut b = ClaimBuilder::inferred(
+            ClaimKind::EvidenceLink,
+            Subject::Row {
+                schema,
+                table,
+                pk: self
+                    .pk
+                    .iter()
+                    .map(|p| p.1.clone())
+                    .collect::<Vec<_>>()
+                    .join(","),
+            },
+            Confidence::clamped(if weak { 0.5 } else { 0.75 }),
+            "seance.evidence",
+        )
+        .param("source", format!("{} evidence record(s)", mentions.len()))
+        .param(
+            "record",
+            mentions
+                .first()
+                .map(|m| m.event_id.clone())
+                .unwrap_or_default(),
+        )
+        .param(
+            "row",
+            format!(
+                "{} {}",
+                self.table,
+                self.pk
+                    .iter()
+                    .map(|(k, v)| format!("{k}={v}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        )
+        .param("via", mapping_note)
+        .evidence(Evidence::Aggregate {
+            query_id: "seance.mentions".into(),
+            metric: "records".into(),
+            value: mentions.len() as f64,
+        })
+        .caveat(LimitCode::LogsOnlyWhatWasLogged);
+        if weak {
+            b = b.caveat(LimitCode::WeakId);
+            self.limits.push("Some log ids are short integers (weak ids): a match can be a collision with an unrelated number.".into());
+        }
+        if let Ok(c) = b.build() {
+            self.claims.push(c);
+        }
+        self.mentions = mentions;
+    }
 }
 
 struct Ctx<'a> {
@@ -154,7 +250,7 @@ impl Ctx<'_> {
         sql: String,
         binds: Vec<Bind>,
         checked: bool,
-    ) -> Result<Vec<stratadb_pg_connector::PgRow>, SeanceError> {
+    ) -> Result<Vec<strata_pg_connector::PgRow>, SeanceError> {
         let mut q = GuardedQuery::new(id, sql)?;
         for b in binds {
             q = q.bind(b);
@@ -171,7 +267,7 @@ impl Ctx<'_> {
     }
 }
 
-fn text(r: &stratadb_pg_connector::PgRow, i: usize) -> Option<String> {
+fn text(r: &strata_pg_connector::PgRow, i: usize) -> Option<String> {
     r.try_get::<Option<String>, _>(i).ok().flatten()
 }
 
@@ -375,6 +471,7 @@ pub async fn summon(
             timeline: Vec::new(),
             claims,
             limits,
+            mentions: Vec::new(),
             stats: Stats {
                 queries: ctx.queries,
                 millis: started.elapsed().as_millis() as u64,
@@ -562,7 +659,7 @@ pub async fn summon(
             same_xmin: found.and_then(|r| text(r, 0)).as_deref() == Some(xmin.as_str()),
             axis_column: pax.as_ref().map(|a| a.column.clone()),
             axis_value: pax.as_ref().and(found).and_then(|r| text(r, pk_n + 1)),
-            status: stratadb_core::Status::Observed,
+            status: strata_core::Status::Observed,
         };
         let event = if link.exists {
             format!("references {parent_name} row {} via {}", link.key, fk.name)
@@ -699,9 +796,9 @@ pub async fn summon(
                 axis_column: cax.as_ref().map(|a| a.column.clone()),
                 axis_value: cax.as_ref().and_then(|_| text(r, pk_n + 1)),
                 status: if *implicit {
-                    stratadb_core::Status::Inferred
+                    strata_core::Status::Inferred
                 } else {
-                    stratadb_core::Status::Observed
+                    strata_core::Status::Observed
                 },
             });
         }
@@ -848,7 +945,7 @@ pub async fn summon(
                 .cloned()
                 .flatten()
                 .and_then(|v| axis_us(ax.kind, &v));
-            let (specs, _) = stratadb_eras::columns_for(t, ax);
+            let (specs, _) = strata_eras::columns_for(t, ax);
             for b in &te.boundaries {
                 let Some(av) = row_axis else { break };
                 let side = logic::side(av, b.lo, b.hi);
@@ -857,21 +954,21 @@ pub async fn summon(
                     && let Some(spec) = specs.get(basis.column_index)
                 {
                     let v = values.get(&spec.name).cloned().flatten();
-                    let s = stratadb_eras::summary::summarize_column(
+                    let s = strata_eras::summary::summarize_column(
                         spec.kind,
                         std::iter::once(v),
                         h,
                         false,
                     );
-                    let mut l = stratadb_eras::features::Labels::default();
-                    let cats = stratadb_eras::features::counts(basis.feature, &s, &mut l);
+                    let mut l = strata_eras::features::Labels::default();
+                    let cats = strata_eras::features::counts(basis.feature, &s, &mut l);
                     let inb = cats.keys().any(|k| basis.before_only.contains(k));
                     let ina = cats.keys().any(|k| basis.after_only.contains(k));
                     conv = logic::convention(side, inb, ina).to_owned();
                     colname = Some(spec.name.clone());
                     note = format!(
                         "{} of column {}",
-                        stratadb_eras::features::Feature::describe(basis.feature),
+                        strata_eras::features::Feature::describe(basis.feature),
                         spec.name
                     );
                 }
@@ -914,7 +1011,7 @@ pub async fn summon(
                 "{} value of this row (the column's meaning is inferred)",
                 ax.column
             ),
-            status: stratadb_core::Status::Observed,
+            status: strata_core::Status::Observed,
             source: req.table.clone(),
         });
     }
@@ -923,7 +1020,7 @@ pub async fn summon(
             at_us: parse_pg_timestamp(ts),
             at: Some(ts.clone()),
             label: format!("this tuple version committed (transaction {xmin})"),
-            status: stratadb_core::Status::Observed,
+            status: strata_core::Status::Observed,
             source: "pg_xact_commit_timestamp".into(),
         });
     }
@@ -957,7 +1054,7 @@ pub async fn summon(
                     te.table,
                     b.columns.join(", ")
                 ),
-                status: stratadb_core::Status::Inferred,
+                status: strata_core::Status::Inferred,
                 source: "era report".into(),
             });
         }
@@ -989,6 +1086,7 @@ pub async fn summon(
         timeline,
         claims,
         limits,
+        mentions: Vec::new(),
         stats: Stats {
             queries: ctx.queries,
             millis: started.elapsed().as_millis() as u64,

@@ -1,4 +1,4 @@
-//! Terminal password prompt. Keychain storage lives in `stratadb_store::secrets`.
+//! Terminal password prompt. Keychain storage lives in `strata_store::secrets`.
 
 use secrecy::SecretString;
 

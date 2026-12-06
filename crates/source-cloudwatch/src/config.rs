@@ -60,17 +60,17 @@ impl Default for ClientOptions {
     }
 }
 
-/// `STRATADB_CW_ENDPOINT` redirects all CloudWatch calls to a local mock
-/// (`stratadb-cw-mock`) with fake credentials. Only loopback URLs are honoured.
+/// `STRATA_CW_ENDPOINT` redirects all CloudWatch calls to a local mock
+/// (`strata-cw-mock`) with fake credentials. Only loopback URLs are honoured.
 pub fn mock_endpoint_from_env() -> Option<String> {
-    let v = std::env::var("STRATADB_CW_ENDPOINT").ok()?;
+    let v = strata_core::env::var("CW_ENDPOINT")?;
     let ok = v.starts_with("http://127.0.0.1:")
         || v.starts_with("http://localhost:")
         || v.starts_with("http://[::1]:");
     ok.then_some(v)
 }
 
-/// Default options, pointed at the mock if `STRATADB_CW_ENDPOINT` is set.
+/// Default options, pointed at the mock if `STRATA_CW_ENDPOINT` is set.
 pub fn options_from_env() -> ClientOptions {
     match mock_endpoint_from_env() {
         Some(url) => ClientOptions {
@@ -145,7 +145,7 @@ pub async fn connect_with_keys(
                 .as_ref()
                 .map(|t| t.expose_secret().to_owned()),
             None,
-            "stratadb-pasted-keys",
+            "strata-pasted-keys",
         ));
     } else if cfg.credentials == CredentialMode::PastedKeys && !opts.static_test_credentials {
         return Err(
@@ -161,13 +161,13 @@ pub async fn connect_with_keys(
             "test-secret",
             None,
             None,
-            "stratadb-test",
+            "strata-test",
         ));
     }
     let mut sdk = loader.load().await;
     if let Some(role) = &cfg.role_arn {
         let provider = aws_config::sts::AssumeRoleProvider::builder(role)
-            .session_name("stratadb-readonly")
+            .session_name("strata-readonly")
             .configure(&sdk)
             .build()
             .await;

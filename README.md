@@ -1,26 +1,41 @@
-# StrataDB
+# Strata
 
 A local-first, read-only desktop tool and CLI for investigating a messy PostgreSQL database and reconstructing how it got that way, using evidence from the database itself and optional log, trace and observability sources.
 
 - **Dig Site:** detects *eras* (ranges where data conventions changed) per table, and *faults* across tables.
 - **Séance:** an evidence-based biography of a single row.
 
-Every output is labelled **OBSERVED** or **INFERRED**, with a confidence and its evidence. StrataDB never writes to your database and never sends data off your machine.
+Every output is labelled **OBSERVED** or **INFERRED**, with a confidence and its evidence. Strata never writes to your database and never sends data off your machine.
 
 ## Status
 
-**Phase 1 (foundation) + desktop shell + CloudWatch viewer.** The CLI and the desktop app can connect to any PostgreSQL by URL or by fields, report which read-only safety layers are active, and explore the schema. They can also investigate AWS CloudWatch Logs: errors are fingerprinted into incidents, messages into patterns, request and trace ids become pivots, and Logs Insights runs only after a cost estimate. Era detection (the Dig Site's data) is Phase 2.
+**Phases 1–4 plus evidence sources, with a redesigned desktop UI.** What works today:
 
-Built and unit-tested on Linux x86_64 only (the desktop app was launched there under WebKitGTK). Not yet built on macOS or Windows, and not yet run against a real PostgreSQL by the developer; see [TESTING.md](TESTING.md) for the manual checks. Details: [Phase 1 report](docs/phase-reports/phase-1.md), [desktop shell report](docs/phase-reports/desktop-shell.md), [CloudWatch viewer report](docs/phase-reports/cloudwatch-viewer.md).
+- **Databases:** connect to any PostgreSQL by URL or fields (read-only sessions; passwords only in the OS keychain), a safety report, and the schema as a searchable list or an interactive relationship map.
+- **Dig Site:** era and fault detection per table, drawn as strata you can zoom and brush in time; exportable as a self-contained HTML report.
+- **Séance:** the biography of one row: parents and children as a graph, the writing transaction, its era, and log lines that mention it.
+- **Logs & evidence:** CloudWatch Logs, log files (text, JSON lines, .gz), Grafana Loki (read-only LogQL) and OTLP/JSON files. Errors are grouped into incidents, messages into patterns, and ids such as `order_id` can be checked against the database (“Database links”).
+- **Demo workspace:** every view on synthetic data generated in memory, no database needed.
+- Navigation: an icon rail, a resizable context sidebar (⌘B), ⌘K command palette, ⌘1–5 for session tabs, light and dark themes.
+
+Built and tested on Linux x86_64 only (the desktop app was driven there under WebKitGTK). Not yet built on macOS or Windows, and not yet run by the developer against a real PostgreSQL, CloudWatch or Loki; see [TESTING.md](TESTING.md) for the manual checks. Phase reports: [1](docs/phase-reports/phase-1.md), [2](docs/phase-reports/phase-2.md), [3](docs/phase-reports/phase-3.md), [4](docs/phase-reports/phase-4.md), [desktop shell](docs/phase-reports/desktop-shell.md), [CloudWatch viewer](docs/phase-reports/cloudwatch-viewer.md).
 
 ```bash
-cargo build --release -p stratadb-cli && ./target/release/stratadb --help    # CLI
+cargo build --release -p strata-cli && ./target/release/strata --help    # CLI
 cd apps/desktop && npm ci && npm run tauri dev                               # desktop app
 ```
 
-![CloudWatch incidents](docs/screenshots/cloudwatch-incidents.png)
+![Home](docs/screenshots/ui-home.png)
 
-Try the log viewer without AWS: `cargo run -p stratadb-cw-mock --release`, then `STRATADB_CW_ENDPOINT=http://127.0.0.1:4599` (see TESTING.md §5.0).
+| Schema map | Dig Site (zoomed) |
+| --- | --- |
+| ![Schema map](docs/screenshots/ui-schema-map.png) | ![Dig Site](docs/screenshots/ui-digsite-zoom.png) |
+| **Logs → rows** | **Dark theme** |
+| ![Logs linked to rows](docs/screenshots/ui-logs-to-rows.png) | ![Schema map, dark](docs/screenshots/ui-schema-map-dark.png) |
+
+Try the log viewer without AWS: `cargo run -p strata-cw-mock --release`, then `STRATA_CW_ENDPOINT=http://127.0.0.1:4599` (see TESTING.md §5.0).
+
+**Renamed from StrataDB.** Saved connections, keychain passwords and the local store from StrataDB builds are picked up automatically, and `STRATADB_*` environment variables still work. The app's window settings (theme, panel widths) start fresh once.
 
 ## Testing
 

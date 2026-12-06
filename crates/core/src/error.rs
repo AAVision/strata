@@ -9,6 +9,6 @@ pub enum CoreError {
     NoEvidence,
     #[error("an observed claim cannot rest only on absence of evidence")]
     ObservedFromAbsence,
-    #[error("statement template contains a causal word ({0}); StrataDB never states causes")]
+    #[error("statement template contains a causal word ({0}); Strata never states causes")]
     CausalLanguage(&'static str),
 }

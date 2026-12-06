@@ -78,6 +78,17 @@ export interface EraMembership {
   note: string;
 }
 
+/** A log/trace record that names this row's key (from open result sets). */
+export interface Mention {
+  source_id: string;
+  event_id: string;
+  ts_ms: number;
+  level: string | null;
+  preview: string;
+  via: string;
+  weak_id: boolean;
+}
+
 export interface Biography {
   table: string;
   pk: [string, string][];
@@ -95,6 +106,8 @@ export interface Biography {
   timeline: TimelineEvent[];
   claims: Claim[];
   limits: string[];
+  /** Absent in older builds; empty when no log result set is open. */
+  mentions?: Mention[];
   stats: { queries: number; millis: number; truncated: string[] };
 }
 

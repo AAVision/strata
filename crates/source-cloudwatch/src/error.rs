@@ -1,5 +1,5 @@
 use aws_sdk_cloudwatchlogs::error::{ProvideErrorMetadata, SdkError};
-use stratadb_evidence_sources::SourceError;
+use strata_evidence_sources::SourceError;
 
 /// Map any SDK error to a [`SourceError`] with an actionable message. Never includes credentials.
 pub fn map_err<E, R>(e: SdkError<E, R>) -> SourceError

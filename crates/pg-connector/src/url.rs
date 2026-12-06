@@ -112,10 +112,10 @@ pub fn parse_postgres_url(input: &str) -> Result<ParsedUrl, ConnectorError> {
         match k.as_ref() {
             "sslmode" => sslmode = v.parse()?,
             "sslrootcert" => ssl_root_cert = Some(v.into_owned()),
-            "application_name" | "connect_timeout" => {} // StrataDB sets its own values
+            "application_name" | "connect_timeout" => {} // Strata sets its own values
             "options" => {
                 return Err(ConnectorError::Config(
-                    "URL parameter 'options' is not allowed: StrataDB sets session options itself \
+                    "URL parameter 'options' is not allowed: Strata sets session options itself \
                      to keep the connection read-only"
                         .into(),
                 ));

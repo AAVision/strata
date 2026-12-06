@@ -1,7 +1,7 @@
 use std::hint::black_box;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
-use stratadb_pg_connector::guard::check;
+use strata_pg_connector::guard::check;
 
 const WINDOW_QUERY: &str = "SELECT count(*) AS n, count(*) FILTER (WHERE c IS NULL) AS nulls, \
     avg(length(c)) AS avg_len FROM (SELECT c FROM public.orders WHERE created_at >= $1 \

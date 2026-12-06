@@ -13,7 +13,7 @@ use crate::query::{Bind, GuardedQuery};
 /// Statement used to open every transaction. Fixed text, never built from input.
 pub const BEGIN_READ_ONLY: &str = "BEGIN TRANSACTION ISOLATION LEVEL READ COMMITTED READ ONLY";
 
-const APPLICATION_NAME: &str = "stratadb";
+const APPLICATION_NAME: &str = "strata";
 
 /// A connection pool whose sessions are read-only. The only way to run a query
 /// is [`ReadOnlyPool::begin`] → [`ReadOnlyTxn`] with a [`GuardedQuery`].
@@ -52,7 +52,7 @@ pub fn base_options(cfg: &ConnectionConfig, password: Option<&SecretString>) -> 
     o
 }
 
-/// Apply StrataDB's hardening to any base options (layer 2).
+/// Apply Strata's hardening to any base options (layer 2).
 pub fn harden(base: PgConnectOptions, limits: &SessionLimits) -> PgConnectOptions {
     base.application_name(APPLICATION_NAME).options([
         ("default_transaction_read_only", "on".to_string()),
@@ -206,7 +206,7 @@ impl ReadOnlyTxn {
 }
 
 /// Integration tests: need a live PostgreSQL. Run manually (see TESTING.md):
-/// `STRATADB_TEST_PG_URL=postgres://... cargo test -p stratadb-pg-connector -- --ignored`
+/// `STRATA_TEST_PG_URL=postgres://... cargo test -p strata-pg-connector -- --ignored`
 #[cfg(test)]
 mod integration {
     use std::str::FromStr;
@@ -216,8 +216,9 @@ mod integration {
     use super::*;
 
     fn url() -> String {
-        std::env::var("STRATADB_TEST_PG_URL")
-            .expect("set STRATADB_TEST_PG_URL to run integration tests (see TESTING.md)")
+        strata_core::env::var("TEST_PG_URL")
+            .ok_or(())
+            .expect("set STRATA_TEST_PG_URL to run integration tests (see TESTING.md)")
     }
 
     async fn pool() -> ReadOnlyPool {
@@ -228,7 +229,7 @@ mod integration {
     }
 
     #[tokio::test]
-    #[ignore = "needs PostgreSQL: set STRATADB_TEST_PG_URL"]
+    #[ignore = "needs PostgreSQL: set STRATA_TEST_PG_URL"]
     async fn session_is_read_only_with_timeouts() {
         let p = pool().await;
         let mut tx = p.begin().await.expect("begin");
@@ -245,18 +246,18 @@ mod integration {
         assert_eq!(row.get::<String, _>("dtro"), "on");
         assert_eq!(row.get::<String, _>("st"), "30s");
         assert_eq!(row.get::<String, _>("lt"), "2s");
-        assert_eq!(row.get::<String, _>("app"), "stratadb");
+        assert_eq!(row.get::<String, _>("app"), "strata");
         tx.finish().await.expect("rollback");
     }
 
     #[tokio::test]
-    #[ignore = "needs PostgreSQL: set STRATADB_TEST_PG_URL"]
+    #[ignore = "needs PostgreSQL: set STRATA_TEST_PG_URL"]
     async fn server_rejects_writes_even_without_the_guard() {
         let p = pool().await;
         for sql in [
-            "CREATE TEMP TABLE stratadb_should_fail (a int)",
-            "CREATE TABLE stratadb_should_fail (a int)",
-            "CREATE SEQUENCE stratadb_should_fail_seq",
+            "CREATE TEMP TABLE strata_should_fail (a int)",
+            "CREATE TABLE strata_should_fail (a int)",
+            "CREATE SEQUENCE strata_should_fail_seq",
         ] {
             let mut tx = p.begin().await.expect("begin");
             let err = tx.execute_unguarded_for_test(sql).await.expect_err(sql);
@@ -268,7 +269,7 @@ mod integration {
     }
 
     #[tokio::test]
-    #[ignore = "needs PostgreSQL: set STRATADB_TEST_PG_URL"]
+    #[ignore = "needs PostgreSQL: set STRATA_TEST_PG_URL"]
     async fn cannot_switch_transaction_to_read_write() {
         let p = pool().await;
         let mut tx = p.begin().await.expect("begin");
@@ -282,7 +283,7 @@ mod integration {
     }
 
     #[tokio::test]
-    #[ignore = "needs PostgreSQL: set STRATADB_TEST_PG_URL"]
+    #[ignore = "needs PostgreSQL: set STRATA_TEST_PG_URL"]
     async fn statement_timeout_is_enforced() {
         let base = PgConnectOptions::from_str(&url()).expect("valid URL");
         let limits = SessionLimits {

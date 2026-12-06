@@ -1,5 +1,5 @@
 [package]
-name = "stratadb-source-cloudwatch"
+name = "strata-source-cloudwatch"
 description = "Read-only AWS CloudWatch Logs adapter: discovery, FilterLogEvents, Logs Insights, follow mode."
 version.workspace = true
 edition.workspace = true
@@ -8,7 +8,8 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-stratadb-evidence-sources.workspace = true
+strata-core.workspace = true
+strata-evidence-sources.workspace = true
 aws-config = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio", "behavior-version-latest", "credentials-process", "sso"] }
 aws-sdk-cloudwatchlogs = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio", "behavior-version-latest"] }
 aws-sdk-sts = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio", "behavior-version-latest"] }

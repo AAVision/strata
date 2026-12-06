@@ -1,11 +1,13 @@
-//! StrataDB desktop backend. Thin layer over the engine crates: every database
-//! call goes through `stratadb-pg-connector` (read-only, guarded). The UI never
+//! Strata desktop backend. Thin layer over the engine crates: every database
+//! call goes through `strata-pg-connector` (read-only, guarded). The UI never
 //! receives passwords and never receives raw row values.
 #![forbid(unsafe_code)]
 
 mod commands;
+mod demo;
 mod digsite;
 mod error;
+mod evidence;
 mod logs;
 mod seance;
 mod state;
@@ -23,11 +25,11 @@ pub fn run() {
 
     let result = tauri::Builder::default()
         .setup(|app| {
-            let path = std::env::var_os("STRATADB_STORE")
+            let path = strata_core::env::var("STORE")
                 .map(std::path::PathBuf::from)
-                .or_else(stratadb_store::default_path)
+                .or_else(strata_store::default_path)
                 .ok_or("cannot determine the app-data directory")?;
-            let store = stratadb_store::Store::open(&path)?;
+            let store = strata_store::Store::open(&path)?;
             app.manage(state::AppState::new(store));
             app.manage(logs::LogsState::default());
             app.manage(digsite::DigState::default());
@@ -53,6 +55,11 @@ pub fn run() {
             seance::seance_tables,
             seance::seance_summon,
             seance::seance_reveal,
+            evidence::ev_query,
+            evidence::ev_correlate,
+            demo::demo_schema,
+            demo::demo_logs,
+            demo::demo_correlate,
             logs::aws_profiles,
             logs::cw_sources,
             logs::cw_source_save,
@@ -75,7 +82,7 @@ pub fn run() {
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {
-        eprintln!("StrataDB failed to start: {e}");
+        eprintln!("Strata failed to start: {e}");
         std::process::exit(1);
     }
 }

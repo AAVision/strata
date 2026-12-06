@@ -7,7 +7,7 @@
 //! are reported after the query from `GetQueryResults` statistics.
 
 use serde::{Deserialize, Serialize};
-use stratadb_evidence_sources::{CostEstimate, CostKind, TimeRange};
+use strata_evidence_sources::{CostEstimate, CostKind, TimeRange};
 
 use crate::LogGroupInfo;
 

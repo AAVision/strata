@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use stratadb_core::{Claim, Status};
+use strata_core::{Claim, Status};
 
 use crate::StoreError;
 
@@ -27,7 +27,7 @@ pub struct ConnectionRecord {
     pub username: String,
     pub sslmode: String,
     pub ssl_root_cert: Option<String>,
-    /// Reference into the OS keychain (`service=stratadb, account=<this>`), if a secret is stored.
+    /// Reference into the OS keychain (`service=strata, account=<this>`), if a secret is stored.
     pub keyring_ref: Option<String>,
     pub server_fingerprint: Option<String>,
     pub created_at: i64,
@@ -289,7 +289,7 @@ pub fn get_claim(c: &Connection, id: &str) -> Result<Option<Claim>, StoreError> 
 
 #[cfg(test)]
 mod tests {
-    use stratadb_core::{ClaimBuilder, ClaimKind, Evidence, Subject};
+    use strata_core::{ClaimBuilder, ClaimKind, Evidence, Subject};
 
     use super::*;
     use crate::Store;

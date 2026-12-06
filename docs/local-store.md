@@ -2,7 +2,7 @@
 
 ## 1. Principles
 
-- One file per workspace, at the OS app-data dir (`directories` crate), e.g. `~/Library/Application Support/StrataDB/workspace.db`.
+- One file per workspace, at the OS app-data dir (`directories` crate), e.g. `~/Library/Application Support/Strata/workspace.db`.
 - `PRAGMA journal_mode=WAL; synchronous=NORMAL; foreign_keys=ON; busy_timeout=5000;`
 - **Single writer.** All writes go through one dedicated thread that owns a `rusqlite::Connection` and receives commands over a bounded channel. Writes are batched (≤ 1000 rows or 50 ms per transaction). Reads use a small pool of read-only connections (ADR-0003).
 - **No raw row values** (ADR-0004). Columns that could hold user data hold hashes, counts, shapes or identifiers.

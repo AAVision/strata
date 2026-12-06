@@ -7,6 +7,7 @@
 
 pub mod copy;
 pub mod generate;
+pub mod logs;
 pub mod safety;
 pub mod timeutil;
 pub mod truth;

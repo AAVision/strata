@@ -7,8 +7,8 @@ use std::time::Instant;
 use aws_sdk_cloudwatchlogs::types::FilteredLogEvent;
 use futures::future::BoxFuture;
 use futures::stream::{self, StreamExt};
-use stratadb_evidence_sources::source::local_match;
-use stratadb_evidence_sources::{
+use strata_evidence_sources::source::local_match;
+use strata_evidence_sources::{
     Capabilities, Completeness, CostEstimate, EventSink, EvidenceEvent, EvidenceSource,
     MAX_MESSAGE_BYTES, QueryOutcome, QueryRequest, QueryStats, RawRef, SourceError, TsProvenance,
     ids, parse,

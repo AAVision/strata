@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
-use stratadb_core::{Claim, ClaimBuilder, ClaimKind, Evidence, Subject};
+use strata_core::{Claim, ClaimBuilder, ClaimKind, Evidence, Subject};
 
 use crate::ConnectorError;
 use crate::query::GuardedQuery;
@@ -135,7 +135,7 @@ pub async fn doctor(pool: &ReadOnlyPool) -> Result<SafetyReport, ConnectorError>
     let mut warnings = Vec::new();
     if version_num < MIN_SUPPORTED_VERSION_NUM {
         warnings.push(format!(
-            "PostgreSQL {version} is older than 14; StrataDB is not tested on it (best effort)"
+            "PostgreSQL {version} is older than 14; Strata is not tested on it (best effort)"
         ));
     }
     if !in_recovery {

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use stratadb_pg_connector::{ReadOnlyPool, SessionLimits};
-use stratadb_store::Store;
+use strata_pg_connector::{ReadOnlyPool, SessionLimits};
+use strata_store::Store;
 use tokio::sync::Mutex;
 
 /// An open read-only session against a target database.

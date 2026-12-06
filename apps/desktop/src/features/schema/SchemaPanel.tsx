@@ -1,19 +1,45 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { KeyRound, Link as LinkIcon, Loader2, RefreshCw, Search, TableProperties } from "lucide-react";
+import { KeyRound, Link as LinkIcon, List, Loader2, Network, RefreshCw, Search, TableProperties, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ClaimList } from "@/components/ClaimList";
-import { api, type Table } from "@/lib/api";
+import { Segmented } from "@/components/ui/page";
+import { ResizablePanel } from "@/components/ui/split";
+import { SchemaMap } from "@/features/graph/lazy";
+import type { SchemaView, Table } from "@/lib/api";
 import { useCommand } from "@/lib/useCommand";
 import { cn, formatBytes, formatRows, matchesFilter } from "@/lib/utils";
 import { useVirtualRows } from "@/lib/virtual";
 
 const ROW_H = 30;
 
-export function SchemaPanel({ sessionId }: { sessionId: string }) {
-  const run = useCallback(() => api.discoverSchema(sessionId), [sessionId]);
+type ViewMode = "list" | "map";
+
+function loadMode(): ViewMode {
+  try {
+    return localStorage.getItem("strata.schema.view") === "map" ? "map" : "list";
+  } catch {
+    return "list";
+  }
+}
+
+/**
+ * Tables, columns, keys and indexes. `load` must be stable (useCallback or a
+ * module-level function): a live session's discovery, or the demo snapshot.
+ */
+export function SchemaPanel({ load: run }: { load: () => Promise<SchemaView> }) {
   const { data: view, error, loading, reload: load } = useCommand(run);
+  const [mode, setModeState] = useState<ViewMode>(loadMode);
+  const setMode = useCallback((m: ViewMode) => {
+    setModeState(m);
+    try {
+      localStorage.setItem("strata.schema.view", m);
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+  const [mapPick, setMapPick] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<number | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -30,7 +56,10 @@ export function SchemaPanel({ sessionId }: { sessionId: string }) {
 
   // Keyboard: "/" focuses the filter; ↑/↓ move through the (filtered) list.
   useEffect(() => {
+    if (mode === "map") return;
     const onKey = (e: KeyboardEvent) => {
+      // Inactive sessions stay mounted but hidden; leave their keys alone.
+      if (listRef.current?.offsetParent == null) return;
       const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
       if (e.key === "/" && !typing) {
         e.preventDefault();
@@ -55,7 +84,7 @@ export function SchemaPanel({ sessionId }: { sessionId: string }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [tables, selected]);
+  }, [tables, selected, mode]);
 
   if (loading && !view) {
     return (
@@ -82,10 +111,64 @@ export function SchemaPanel({ sessionId }: { sessionId: string }) {
     ? view.claims.filter((c) => c.subject.schema === current.schema && c.subject.table === current.name)
     : [];
 
+  const toggle = (
+    <Segmented<ViewMode>
+      value={mode}
+      onChange={setMode}
+      size="xs"
+      options={[
+        { value: "list", label: <><List className="size-3" /> List</>, title: "Searchable table list with details" },
+        { value: "map", label: <><Network className="size-3" /> Map</>, title: "Entity–relationship map of foreign keys" },
+      ]}
+    />
+  );
+
+  if (mode === "map") {
+    const mapTable = mapPick ? (snap.tables.find((t) => `${t.schema}.${t.name}` === mapPick) ?? null) : null;
+    const mapClaims = mapTable ? view.claims.filter((c) => c.subject.schema === mapTable.schema && c.subject.table === mapTable.name) : [];
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="flex flex-wrap items-center gap-3 border-b border-border px-3 py-2">
+          {toggle}
+          <div className="relative w-64">
+            <Search className="pointer-events-none absolute left-2.5 top-2 size-3.5 text-muted-foreground" />
+            <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Highlight tables" className="h-7 pl-8 text-xs" spellCheck={false} />
+          </div>
+          <span className="text-[11px] text-muted-foreground">
+            {snap.tables.length.toLocaleString("en")} tables · {snap.tables.reduce((n, t) => n + t.foreign_keys.length, 0).toLocaleString("en")} foreign keys · click a table to
+            focus its neighbours
+          </span>
+        </div>
+        <div className="flex min-h-0 flex-1">
+          <div className="min-w-0 flex-1">
+            <SchemaMap tables={snap.tables} selected={mapPick} onSelect={setMapPick} filter={filter} />
+          </div>
+          {mapTable && (
+            <ResizablePanel storageKey="schema-map-detail" side="right" initial={420} min={320} max={760} className="border-l border-border bg-background">
+              <div className="h-full overflow-auto">
+                <div className="flex justify-end px-3 pt-2">
+                  <button className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setMapPick(null)} aria-label="Close details">
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+                <TableDetail table={mapTable} />
+                <div className="px-6 pb-8">
+                  <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Claims about this table</h3>
+                  <ClaimList claims={mapClaims} />
+                </div>
+              </div>
+            </ResizablePanel>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full min-h-0">
       <aside className="flex w-80 shrink-0 flex-col border-r border-border">
         <div className="space-y-2 border-b border-border p-3">
+          {toggle}
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
             <Input
@@ -196,7 +279,7 @@ function TableDetail({ table: t }: { table: Table }) {
                   </span>
                 </td>
                 <td className="px-3 py-1 font-mono text-muted-foreground">{c.data_type}</td>
-                <td className="px-3 py-1">{c.not_null ? "not null" : <span className="text-muted-foreground">nullable</span>}</td>
+                <td className="whitespace-nowrap px-3 py-1">{c.not_null ? "not null" : <span className="text-muted-foreground">nullable</span>}</td>
                 <td className="max-w-72 truncate px-3 py-1 font-mono text-muted-foreground" title={c.default_expr ?? ""}>
                   {c.identity ? `identity (${c.identity === "a" ? "always" : "by default"})` : c.generated ? "generated" : c.default_expr ?? ""}
                 </td>

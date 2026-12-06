@@ -24,7 +24,7 @@ impl Writer {
         let (tx, rx) = sync_channel::<Job>(opts.queue_capacity.max(1));
         let max_batch = opts.max_batch.max(1);
         let handle = std::thread::Builder::new()
-            .name("stratadb-store-writer".into())
+            .name("strata-store-writer".into())
             .spawn(move || run(conn, rx, max_batch))
             .map_err(|e| StoreError::Config(format!("spawn writer: {e}")))?;
         Ok(Self {

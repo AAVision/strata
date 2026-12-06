@@ -106,7 +106,7 @@ export function KeysInput({
       <label className="flex items-start gap-2 text-[11px] text-muted-foreground">
         <input type="checkbox" className="mt-0.5" checked={remember} onChange={(e) => onRemember(e.target.checked)} />
         <span>
-          Remember in the OS keychain. Unticked, the keys live in memory only and are gone when StrataDB quits. They are
+          Remember in the OS keychain. Unticked, the keys live in memory only and are gone when Strata quits. They are
           never written to config files, the local database, or logs.
         </span>
       </label>

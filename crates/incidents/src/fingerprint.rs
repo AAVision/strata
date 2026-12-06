@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use stratadb_evidence_sources::{EvidenceEvent, Level};
+use strata_evidence_sources::{EvidenceEvent, Level};
 
 use crate::{fnv1a, template};
 
@@ -251,7 +251,7 @@ fn truncate(s: &str, n: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use stratadb_evidence_sources::{RawRef, TsProvenance};
+    use strata_evidence_sources::{RawRef, TsProvenance};
 
     use super::*;
 
@@ -262,7 +262,7 @@ mod tests {
             timestamp_ms: 0,
             ts_provenance: TsProvenance::SourceTimestamp,
             ingestion_ms: None,
-            level: stratadb_evidence_sources::parse::parse_line(msg).level,
+            level: strata_evidence_sources::parse::parse_line(msg).level,
             message: msg.into(),
             truncated: false,
             fields: None,

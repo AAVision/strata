@@ -5,9 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
-use stratadb_core::{Claim, ClaimBuilder, ClaimKind, Evidence, Subject};
-use stratadb_pg_connector::decode::{Decode, Postgres, Type};
-use stratadb_pg_connector::{ConnectorError, GuardedQuery, PgRow, ReadOnlyPool, Row};
+use strata_core::{Claim, ClaimBuilder, ClaimKind, Evidence, Subject};
+use strata_pg_connector::decode::{Decode, Postgres, Type};
+use strata_pg_connector::{ConnectorError, GuardedQuery, PgRow, ReadOnlyPool, Row};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -20,9 +20,9 @@ pub enum ProfilerError {
         message: String,
     },
     #[error("SQL guard rejected a discovery query: {0}")]
-    Guard(#[from] stratadb_pg_connector::guard::GuardError),
+    Guard(#[from] strata_pg_connector::guard::GuardError),
     #[error("claim construction failed: {0}")]
-    Claim(#[from] stratadb_core::CoreError),
+    Claim(#[from] strata_core::CoreError),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -439,7 +439,7 @@ impl CatalogSnapshot {
                             description: "no valid, non-partial index with these leading columns"
                                 .into(),
                         })
-                        .caveat(stratadb_core::LimitCode::FkUnindexedNotChecked)
+                        .caveat(strata_core::LimitCode::FkUnindexedNotChecked)
                         .build()?,
                     );
                 }
@@ -490,7 +490,7 @@ mod tests {
     #[test]
     fn discovery_queries_pass_the_guard() {
         for (id, q) in discovery_queries() {
-            stratadb_pg_connector::guard::check(&q).unwrap_or_else(|e| panic!("{id}: {e}\n{q}"));
+            strata_pg_connector::guard::check(&q).unwrap_or_else(|e| panic!("{id}: {e}\n{q}"));
         }
     }
 
@@ -568,17 +568,17 @@ mod tests {
         assert!(
             claims
                 .iter()
-                .all(|c| c.status == stratadb_core::Status::Observed)
+                .all(|c| c.status == strata_core::Status::Observed)
         );
     }
 
     /// Needs the fixture database (see TESTING.md §4).
     #[tokio::test]
-    #[ignore = "needs PostgreSQL: set STRATADB_TEST_PG_URL"]
+    #[ignore = "needs PostgreSQL: set STRATA_TEST_PG_URL"]
     async fn discovers_fixture_schema() {
         use std::str::FromStr;
-        let url = std::env::var("STRATADB_TEST_PG_URL").expect("STRATADB_TEST_PG_URL");
-        let base = stratadb_pg_connector::PgConnectOptions::from_str(&url).expect("url");
+        let url = strata_core::env::var("TEST_PG_URL").expect("STRATA_TEST_PG_URL");
+        let base = strata_pg_connector::PgConnectOptions::from_str(&url).expect("url");
         let pool = ReadOnlyPool::connect_with(base, Default::default())
             .await
             .expect("connect");

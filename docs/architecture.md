@@ -1,10 +1,10 @@
-# StrataDB architecture
+# Strata architecture
 
 Status: Phase 0 draft for review. No feature code exists yet.
 
 ## 1. What the system is
 
-StrataDB is a local-first desktop app and CLI. It reads a PostgreSQL database plus optional external evidence such as log files, CloudWatch, Grafana/Loki and OpenTelemetry. From that it produces two things:
+Strata is a local-first desktop app and CLI. It reads a PostgreSQL database plus optional external evidence such as log files, CloudWatch, Grafana/Loki and OpenTelemetry. From that it produces two things:
 
 - **Dig Site:** per-table *eras* (ranges along an ordering axis where data conventions changed), plus cross-table *faults*.
 - **Séance:** an evidence-based biography of a single row.
@@ -16,7 +16,7 @@ Every statement the system makes is a **Claim**. Each Claim carries a status (`O
 ```text
 ┌──────────────────────────── one OS process ─────────────────────────────┐
 │                                                                         │
-│  Tauri 2 webview (React/TS)          or          stratadb CLI (clap)     │
+│  Tauri 2 webview (React/TS)          or          strata CLI (clap)     │
 │        │  invoke / Channel<T>                          │                │
 │        ▼                                               ▼                │
 │  ┌──────────────────────────── engine (library crates) ───────────────┐ │
@@ -62,14 +62,14 @@ Crates are created only when their phase starts. Arrows point from a crate to wh
 | `source-grafana` | 5c | evidence-sources | Grafana `/api/ds/query` and direct Loki |
 | `source-otel` | 5d | evidence-sources | OTLP JSON/NDJSON import, localhost receiver (off by default) |
 | `correlate` (proposed new crate, Phase 5e) | 5e | core, evidence-sources, seance, eras, store | Event↔row and event↔era linking |
-| `cli` | 1 | everything enabled | `stratadb` binary |
+| `cli` | 1 | everything enabled | `strata` binary |
 | `apps/desktop/src-tauri` | 3 | everything enabled | Tauri commands that call the engine |
 
 **Proposed structural change:** a `correlate` crate that is not in the brief's tree. Correlation depends on both `seance` and the evidence crates. Putting it inside either one would create a dependency cycle or bloat that crate. It is created only in Phase 5e.
 
-The CloudWatch viewer was built ahead of Phase 2 at the maintainer's request (after the desktop shell). `fixtures/cw-mock` (`stratadb-cw-mock`) is a local fake CloudWatch endpoint with synthetic logs for testing.
+The CloudWatch viewer was built ahead of Phase 2 at the maintainer's request (after the desktop shell). `fixtures/cw-mock` (`strata-cw-mock`) is a local fake CloudWatch endpoint with synthetic logs for testing.
 
-Package names carry a `stratadb-` prefix (`crates/core` is the package `stratadb-core`), because a crate named `core` would shadow Rust's own `core`. The fixture generator is the package `stratadb-fixtures` in `fixtures/generator`, and the benchmark harness is `stratadb-bench` in `benches/harness`.
+Package names carry a `strata-` prefix (`crates/core` is the package `strata-core`), because a crate named `core` would shadow Rust's own `core`. The fixture generator is the package `strata-fixtures` in `fixtures/generator`, and the benchmark harness is `strata-bench` in `benches/harness`.
 
 Rules:
 - Every crate has `#![forbid(unsafe_code)]`. Dependencies may contain `unsafe` (std, tokio, rusqlite's bundled SQLite and others do). That is unavoidable and is covered by `cargo deny` and `cargo audit`, not by Miri.

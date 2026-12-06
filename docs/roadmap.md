@@ -5,8 +5,8 @@ Each phase ends with a report: what was built, tests run with real output, bench
 | Phase | Deliverable | Exit criteria |
 |---|---|---|
 | 0 | These docs | Your approval of the decisions in `phase-0-review.md` |
-| 1 Foundation | Workspace (`core`, `pg-connector`, `store`, `profiler` schema discovery, `cli`), fixture DB generator (XS, S) with `ground_truth.json`, docker compose (PG 14–18), benchmark harness, CI workflow files (unexecuted) | Guard tests and fuzz target exist and pass locally; read-only layers proven by integration tests; `stratadb schema --json` works against the fixture; harness reports RSS and timings; fmt/clippy clean |
-| 2 Era engine | Signatures, detectors, refinement, faults, JSON/HTML report, `stratadb eval` | P1 exit criteria; published precision/recall per defect kind; throughput and flatness numbers (S vs. M) |
+| 1 Foundation | Workspace (`core`, `pg-connector`, `store`, `profiler` schema discovery, `cli`), fixture DB generator (XS, S) with `ground_truth.json`, docker compose (PG 14–18), benchmark harness, CI workflow files (unexecuted) | Guard tests and fuzz target exist and pass locally; read-only layers proven by integration tests; `strata schema --json` works against the fixture; harness reports RSS and timings; fmt/clippy clean |
+| 2 Era engine | Signatures, detectors, refinement, faults, JSON/HTML report, `strata eval` | P1 exit criteria; published precision/recall per defect kind; throughput and flatness numbers (S vs. M) |
 | 3 Dig Site UI | Tauri shell, canvas strata, boundaries (solid/dashed), fossils, faults, evidence panel, dig line | Frame-time numbers on macOS (your machine) and on Linux WebKitGTK *if* run there; cold-start number |
 | 4 Séance (DB only) | Biography engine, timeline, XYFlow satellites, xmin reliability report | P2 exit; latency p95 ≤ 2 s on S, or a documented bottleneck |
 | 5a Evidence core | Trait, contract suite, file adapter, mapping/ID UI, log generator, incidents | Contract suite passes; parse MB/s reported; fuzzed parsers |
