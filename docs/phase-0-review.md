@@ -17,14 +17,18 @@ Phase 0 contains documentation only: no feature code, no dependencies installed,
 
 | Need | Why | When |
 |---|---|---|
-| Reference machine spec (your Mac model, CPU, RAM, disk; macOS version) | All performance numbers are tagged to it | Phase 1 |
-| Docker Desktop (or OrbStack/Colima) on your machine | Fixture Postgres containers for integration tests and the demo | Phase 1 |
+| ✅ Reference machine provided (details kept locally, not in the repo) | All performance numbers are tagged to it | Phase 1 |
+| ✅ Docker installed | Fixture Postgres containers for integration tests and the demo | Phase 1 |
 | Rust stable + Node LTS installed locally | Build and test | Phase 1 |
 | Access to a Linux machine or VM with a desktop (WebKitGTK) | Canvas performance claims on Linux; Linux packaging | Phases 3, 6, 7 |
 | A Windows machine or VM | Windows build, tests, NSIS packaging | Phases 6, 7 |
 | ~250 GB free disk on some machine | Dataset `L` (100 GB tables) | Phase 6 only |
 | *Optional:* AWS account + read-only IAM user, a Grafana instance with a service-account token | Live verification of adapters. Without them, adapters are documented as mock-only | 5b/5c |
 | No code-signing certificates needed | Signing is out of scope (Phase 7 is unsigned) | – |
+
+## Testing split (decided)
+
+Claude verifies only the build and self-contained tests. You run everything that touches PostgreSQL or CloudWatch, following [`../TESTING.md`](../TESTING.md). Claude never creates a database.
 
 ## Repository note
 

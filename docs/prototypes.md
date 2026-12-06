@@ -1,5 +1,7 @@
 # Prototype plan (de-risking spikes)
 
+**Execution split:** Claude writes the prototype code and anything that runs without a database (P1's detectors on synthetic in-memory series; P3 entirely, since it uses a local mock server). Steps that need PostgreSQL (generating fixtures, P1's sampling-mode sweep, all of P2) are run by you with the commands handed over at that time.
+
 These prototypes run at the start of the phase that needs them. Each one is throwaway code in `spikes/` (deleted or promoted afterwards), and each has a written result in `docs/performance/` or `docs/decisions/`.
 
 ## P1: Change-point detection (start of Phase 2)

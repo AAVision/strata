@@ -13,6 +13,10 @@ Every output is labelled **OBSERVED** or **INFERRED**, with a confidence and its
 
 Not yet tested on any OS; nothing has been built or benchmarked.
 
+## Testing
+
+See [TESTING.md](TESTING.md) for how to build, run the tests, and test manually against PostgreSQL and CloudWatch.
+
 ## Docs
 
 - [Architecture](docs/architecture.md)

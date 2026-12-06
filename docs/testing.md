@@ -17,6 +17,14 @@
 | Frontend | `vitest`, `eslint`, `tsc --noEmit`; Playwright on the web build; `tauri-driver` e2e (Linux and Windows only; it doesn't support macOS) | Components, canvas math, keyboard navigation | local / CI definition |
 | Performance | see `performance.md` | | local; CI definitions for regression compare |
 
+## Who runs what (decided 2026-12-06)
+
+- **Claude, every phase:** `cargo fmt --check`, `cargo clippy -D warnings`, `cargo build --all-features`, plain `cargo test` (unit, property, golden, and mock-server tests bound to `127.0.0.1`), and frontend lint, type-check and build. Results are reported verbatim.
+- **Claude never:** starts Docker containers, creates or generates databases (fixtures included), connects to any PostgreSQL, or calls CloudWatch, Grafana or Loki.
+- **You (manual):** fixture generation, Postgres integration tests, DB-backed benchmarks and memory profiles, CloudWatch/Grafana/Loki checks, and the UI. Instructions are in [`../TESTING.md`](../TESTING.md), updated each phase.
+- Tests that need a DB or an external service are `#[ignore]` and also require `STRATADB_TEST_PG_URL` (or the adapter's equivalent). A plain `cargo test` never touches them.
+- The fixture generator refuses to write unless the host is `localhost`/`127.0.0.1` and the database name starts with `stratadb_fixture`.
+
 ## Rules
 
 - Never report a test as passing unless it ran. Skips are printed and counted.

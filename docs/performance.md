@@ -2,6 +2,8 @@
 
 Every number below is a **target to benchmark, not a measurement**. No benchmarks have been run yet. Actual results will go in `docs/performance/<phase>-<date>.md`, each stating hardware, OS, toolchain, dataset, methodology and raw numbers.
 
+**Who runs benchmarks:** Claude compiles every benchmark (`cargo bench --no-run`) and may run pure in-memory micro-benchmarks (no DB, no network). Benchmarks and memory profiles that need a database or an external service are run by you, following `TESTING.md` §4.6. Phase reports will say which numbers came from which run. Dataset `L` is not generated unless you decide to.
+
 ## 1. Budgets
 
 | Budget | Target | Measured how | First phase |
@@ -16,7 +18,7 @@ Every number below is a **target to benchmark, not a measurement**. No benchmark
 | Scale correctness | Correct results and flat memory on ≥ 100 GB tables and ≥ 100 M log events (synthetic) | Phase 6 soak runs | 6 |
 | Regression guard | Fail if a tracked benchmark regresses > 10% (micro) / > 15% (macro) vs. the stored baseline | criterion baselines + a small compare script; CI file written, not executed remotely | 1 |
 
-**Reference machine:** to be decided with you (see `phase-0-review.md`). Results are always tagged with the machine they ran on. Numbers from one OS are never extrapolated to another.
+**Reference machine:** a maintainer-owned Apple Silicon laptop (arm64, macOS). Its exact specs are kept out of the repository, in the untracked file `.local/reference-machine.md` (gitignored). Published reports describe hardware only at that level: CPU architecture, core count used, and OS family. Dataset `L` (≈ 250 GB with indexes and WAL) is generated only in Phase 6, only if the maintainer decides to, and deleted afterwards. Results are always tagged with the machine they ran on. Numbers from one OS are never extrapolated to another.
 
 ## 2. Memory model
 
