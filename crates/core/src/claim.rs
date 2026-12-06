@@ -63,6 +63,18 @@ pub enum ClaimKind {
     ForeignKeyDeclared,
     /// A foreign key column has no supporting index.
     ForeignKeyUnindexed,
+    /// The ordering axis used for era detection.
+    EraAxis,
+    /// Column signatures change at an axis interval.
+    EraBoundary,
+    /// One window differs from neighbours that agree with each other.
+    EraFossil,
+    /// Boundaries in several tables fall within one time interval.
+    CrossTableFault,
+    /// A row's history as reconstructed from the database (Séance).
+    RowBiographyEvent,
+    /// A log or trace record references a database row.
+    EvidenceLink,
 }
 
 impl ClaimKind {
@@ -80,10 +92,20 @@ impl ClaimKind {
             ClaimKind::ForeignKeyUnindexed => {
                 "Foreign key {name} on {from} has no index starting with its columns"
             }
+            ClaimKind::EraAxis => "Eras of {table} are ordered by {axis} ({how})",
+            ClaimKind::EraBoundary => {
+                "Column signatures of {table} change between {lo} and {hi} in {columns}"
+            }
+            ClaimKind::EraFossil => {
+                "Rows of {table} between {lo} and {hi} differ from neighbouring rows in {columns}"
+            }
+            ClaimKind::CrossTableFault => "Boundaries in {n} tables fall within [{lo}, {hi}]",
+            ClaimKind::RowBiographyEvent => "{row}: {event} ({source})",
+            ClaimKind::EvidenceLink => "{source} record {record} references {row} via {via}",
         }
     }
 
-    pub const ALL: [ClaimKind; 7] = [
+    pub const ALL: [ClaimKind; 13] = [
         ClaimKind::SettingValue,
         ClaimKind::RolePrivilege,
         ClaimKind::SessionReadOnly,
@@ -91,6 +113,12 @@ impl ClaimKind {
         ClaimKind::TableExists,
         ClaimKind::ForeignKeyDeclared,
         ClaimKind::ForeignKeyUnindexed,
+        ClaimKind::EraAxis,
+        ClaimKind::EraBoundary,
+        ClaimKind::EraFossil,
+        ClaimKind::CrossTableFault,
+        ClaimKind::RowBiographyEvent,
+        ClaimKind::EvidenceLink,
     ];
 }
 

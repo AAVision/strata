@@ -157,15 +157,55 @@ Even as the owner, every StrataDB session is still read-only (layers 2–4).
 ```
 Compare "maximum resident set size" between the two runs; it should stay roughly flat. Paste both outputs to me.
 
-### 4.4 Phase 2 onward: era detection *(planned)*
+### 4.4 Era detection (Phase 2)
+
+First, without any database (this is what I ran; it should match `docs/performance/eras-eval-2026-12-06.md`):
 
 ```bash
-cargo run -p stratadb-cli --release -- scan fixture --table public.orders --json > scan.json
-cargo run -p stratadb-cli --release -- report fixture --html report.html
-cargo run -p stratadb-cli --release -- eval fixture --ground-truth fixtures/out/ground_truth.json
+cargo run -p stratadb-cli --release -- eval --offline --seed 1 --seed 7 --seed 42 --seed 1234 --seed 99999 \
+  --markdown /tmp/eval.md --html /tmp/eras-offline.html
+open /tmp/eras-offline.html
 ```
 
-`eval` prints precision and recall per defect type. Send me that output.
+Then against the fixture database you loaded in §4.1 (assumes a saved connection named `fixture` for the `stratadb_ro` role, §4.2):
+
+```bash
+# Same scoring, but every sample now comes from PostgreSQL through the read-only session
+cargo run -p stratadb-cli --release -- eval --conn fixture --truth fixtures/out/ground_truth.json \
+  --markdown /tmp/eval-db.md --html /tmp/eras-db.html
+
+# Plain era scan of one table, then all tables
+cargo run -p stratadb-cli --release -- eras fixture --table shop.orders
+cargo run -p stratadb-cli --release -- eras fixture --html /tmp/eras.html --json /tmp/eras.json
+```
+
+What to expect: 9 era-detectable defects (D1–D9; D10 partial writes and D11 orphans are relationship checks, reported as out of scope), boundaries in customers, orders, payments, events and sessions, none in audit_log (the control table), and one cross-table fault on 2022-07-01 (orders + payments). The DB run differs from the offline run in one way you may notice: windows come from `pg_stats` histograms (the report says so), so boundaries can land in slightly different windows.
+
+Please send me: both markdown files, and the stderr timing lines.
+
+### 4.4a Séance (Phase 4): the biography of one row
+
+Run a Dig Site scan first (§4.4) so Séance can place the row in its eras, then:
+
+```bash
+# An order: customer parent, payment child (indexed), order_items NOT checked (no index on order_items.order_id)
+cargo run -p stratadb-cli --release -- seance fixture shop.orders 123
+# An order inside the partial-write window (2023-10-01..15): pick one from ground_truth.json → D10 affected_order_ids
+cargo run -p stratadb-cli --release -- seance fixture shop.orders <id from D10>
+# A session after the device change (UUIDv7 key)
+cargo run -p stratadb-cli --release -- seance fixture shop.sessions <an id from: SELECT id FROM shop.sessions ORDER BY id DESC LIMIT 1>
+cargo run -p stratadb-cli --release -- seance fixture shop.orders 123 --json > bio.json
+```
+
+What to expect:
+- Fields are masked where the column name is sensitive (`email`, `phone`); other values pass through the best-effort redactor.
+- `xmin … class BULK_LOADED`: the fixture is loaded with COPY, so neighbours share one xmin. That is the correct verdict, and it **suppresses transaction-mate claims**. Commit timestamps say "track_commit_timestamp is off" unless you enabled it.
+- `Not checked: child shop.order_items … no index starts with (order_id)`. Séance never scans an unindexed relationship. So the D10 partial write is *not* flagged here; the report says why.
+- `sibling check shop.payments`: about 95% of peers have a payment, so the Wilson lower bound stays under 0.95 and no claim is made.
+- `era B1 after: follows after` for a row after a detected boundary.
+- In the desktop app: **Séance** tab → pick a table → enter the key → **Summon**. Eye icons reveal one field (fetched live, not stored). The graph shows parents left and children right, dashed for implicit or missing, ochre for same-xmin rows.
+
+Latency target (roadmap): p95 ≤ 2 s on S. The CLI prints `(N queries, M ms)`; please send me ~10 of those lines for different rows.
 
 ### 4.5 Testing against your own database
 
@@ -178,16 +218,18 @@ cargo run -p stratadb-cli --release -- eval fixture --ground-truth fixtures/out/
    ALTER ROLE stratadb_ro SET default_transaction_read_only = on;
    ALTER ROLE stratadb_ro SET statement_timeout = '30s';
    ```
-3. Run `doctor` first, then `schema`. From Phase 2 on, try a `scan` on **one** table with the default limits.
+3. Run `doctor` first, then `schema`. Then try `eras NAME --table schema.table` on **one** table with the default limits. Tables whose axis column has no index are skipped (not scanned) and say so.
 4. While it runs you can watch its queries: `SELECT pid, state, query_start, left(query, 80) FROM pg_stat_activity WHERE application_name = 'stratadb';`
 
-### 4.6 Measuring scan memory and speed *(planned, Phase 2)*
+### 4.6 Measuring scan memory and speed
 
 ```bash
-/usr/bin/time -l cargo run -p stratadb-cli --release -- scan fixture --table public.orders --json > /dev/null
-# "maximum resident set size" is the peak memory (in bytes on macOS)
-cargo run -p stratadb-bench --release -- scan --url "$STRATADB_TEST_PG_URL" --out bench.json
+cargo build -p stratadb-cli --release
+/usr/bin/time -l ./target/release/stratadb eras fixture --no-save --json /dev/null
+# "maximum resident set size" = peak memory (bytes on macOS); "real" = wall time
 ```
+
+For the flatness check (S vs. XS), load S into a second fixture database (`--size s`, about 10M rows, a few GB, 10–20 minutes) and run the same command against it. Memory should stay roughly the same: window summaries are bounded per column, and rows are never held beyond one window. Send me both `time -l` outputs.
 
 ---
 
@@ -342,10 +384,18 @@ The **Fields** tab does the same with separate host, port, database, user and ss
 
 - **Safety tab:** five layers, all `ON` for `stratadb_ro`. Connect as `stratadb_gen` (the fixture owner) to see layer 1 turn `WARN`.
 - **Schema tab:** 7 `shop.*` tables, with the filter (`/` to focus, ↑/↓ to move). `shop.order_items` shows its foreign key with dashed `not valid` and `no index` badges.
-- **Dig Site tab:** an empty state. It stays empty until era detection (Phase 2) exists, because the UI never draws invented strata.
+- **Dig Site tab:** empty until you click **Scan all tables** (it never draws invented strata). With the fixture (§4.1), the scan should draw boundaries in customers (4), orders (2), payments (1), events (1) and sessions (1), nothing in audit_log, and a fault tab **F1** above orders/payments at 2022-07-01. Progress shows the current table and window; **Cancel** stops between windows. Click a boundary for the evidence panel (claim, interval, refinement, before/after bars of hashed values or shapes, caveat codes); click **F1** for the fault; move the mouse for the dig line. **HTML** exports the self-contained report. Saved connections keep scan history ("saved reports…").
 - **SQL guard tab:** type statements and see them accepted or rejected, offline.
 - **Sidebar:** saved connections (key icon = password in keychain); delete asks for confirmation. Theme toggle at the bottom (system → light → dark).
 - **Disconnect** closes the session's connection pool.
+
+### 6.3a Dig Site without a database
+
+On the start screen click **Try the Dig Site on synthetic data**, then **Run demo scan**. It generates the fixture tables in memory and runs the same engine; the header says **synthetic demo**. This demo is the only place value labels (like `PENDING`) appear; database scans show keyed hashes.
+
+**Frame time (Phase 3 exit criterion, please measure):** above the strata, a small grey line reads `draw X ms (max Y ms over N frames, …)`. Move the mouse over the canvas for a few seconds (every move redraws), then send me that line, plus your window size. On this build machine (Linux, WebKitGTK, software rendering under Xvfb, debug build) it read `draw 1.0 ms (max 4.0 ms over 11 frames, 7 rows, 662×480 css px @1x)`.
+
+**Cold start:** time from `open` (or `npm run tauri dev` finishing its build) to the window being interactive; a stopwatch is fine. Release build: `npm run tauri build`, then open the `.app` from `src-tauri/target/release/bundle/macos/`.
 
 ### 6.4 Frontend checks (no database needed)
 

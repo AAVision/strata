@@ -5,6 +5,8 @@
 mod commands;
 mod credentials;
 mod cw;
+mod eras;
+mod seance;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -69,6 +71,12 @@ enum Command {
     /// CloudWatch Logs (read-only): profiles, validate, groups, query, insights.
     #[command(subcommand)]
     Cw(cw::CwCommand),
+    /// Detect eras (column-signature boundaries) in a database, read-only and sampled.
+    Eras(eras::ErasArgs),
+    /// Score era detection against the fixture generator's ground truth.
+    Eval(eras::EvalArgs),
+    /// The biography of one row (read-only; values masked).
+    Seance(seance::SeanceArgs),
 }
 
 #[derive(Debug, Subcommand)]
@@ -180,6 +188,18 @@ async fn main() -> ExitCode {
                     ConnCommand::List { json } => commands::conn_list(&store, json),
                     ConnCommand::Remove { name } => commands::conn_remove(&store, &name),
                 }
+            }
+            Command::Eras(a) => {
+                let store = stratadb_store::Store::open(&store_path)?;
+                eras::eras(&store, a, limits).await
+            }
+            Command::Seance(a) => {
+                let store = stratadb_store::Store::open(&store_path)?;
+                seance::seance(&store, a, limits).await
+            }
+            Command::Eval(a) => {
+                let store = stratadb_store::Store::open(&store_path)?;
+                eras::eval(&store, a, limits).await
             }
             Command::Doctor { name, json } => {
                 let store = stratadb_store::Store::open(&store_path)?;

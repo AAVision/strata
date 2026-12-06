@@ -1,0 +1,129 @@
+//! Séance commands: row biography on an open session, single-field reveal.
+//! Row values reach the UI masked; a reveal fetches one field live and is
+//! never stored.
+
+use serde::Serialize;
+use stratadb_eras::{EraReport, ValueHasher};
+use stratadb_profiler::DiscoverOptions;
+use stratadb_seance::{Biography, Request};
+use stratadb_store::repo;
+use tauri::State;
+
+use crate::error::CmdError;
+use crate::state::{AppState, Session};
+
+async fn session(state: &State<'_, AppState>, id: &str) -> Result<Session, CmdError> {
+    state
+        .sessions
+        .lock()
+        .await
+        .get(id)
+        .cloned()
+        .ok_or_else(|| CmdError::NotFound("session closed".into()))
+}
+
+fn map(e: stratadb_seance::SeanceError) -> CmdError {
+    match e {
+        stratadb_seance::SeanceError::Connector(c) => CmdError::Connector(c),
+        other => CmdError::Invalid(other.to_string()),
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct SeanceTable {
+    table: String,
+    pk: Vec<String>,
+    pk_types: Vec<String>,
+    row_estimate: f64,
+}
+
+/// Tables that have a primary key (Séance needs one).
+#[tauri::command]
+pub async fn seance_tables(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<Vec<SeanceTable>, CmdError> {
+    let s = session(&state, &session_id).await?;
+    let snap = stratadb_profiler::discover(&s.pool, DiscoverOptions::default()).await?;
+    Ok(snap
+        .tables
+        .iter()
+        .filter(|t| !t.primary_key.is_empty())
+        .map(|t| SeanceTable {
+            table: t.qualified_name(),
+            pk: t.primary_key.clone(),
+            pk_types: t
+                .primary_key
+                .iter()
+                .map(|k| {
+                    t.columns
+                        .iter()
+                        .find(|c| &c.name == k)
+                        .map(|c| c.data_type.clone())
+                        .unwrap_or_default()
+                })
+                .collect(),
+            row_estimate: t.row_estimate,
+        })
+        .collect())
+}
+
+async fn latest_report(state: &State<'_, AppState>, conn: Option<String>) -> Option<EraReport> {
+    let conn = conn?;
+    let store = state.store.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let metas = store
+            .read(move |c| repo::list_era_reports(c, &conn, 1))
+            .ok()?;
+        let id = metas.first()?.id.clone();
+        let json = store
+            .read(move |c| repo::get_era_report_json(c, &id))
+            .ok()??;
+        serde_json::from_str(&json).ok()
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+#[tauri::command]
+pub async fn seance_summon(
+    state: State<'_, AppState>,
+    session_id: String,
+    table: String,
+    pk: Vec<String>,
+) -> Result<Biography, CmdError> {
+    let s = session(&state, &session_id).await?;
+    if pk.is_empty() || pk.iter().any(|v| v.len() > 1000) {
+        return Err(CmdError::Invalid(
+            "primary-key values must be given (each under 1000 characters)".into(),
+        ));
+    }
+    let snap = stratadb_profiler::discover(&s.pool, DiscoverOptions::default()).await?;
+    let report = latest_report(&state, s.connection_id.clone()).await;
+    let hasher = stratadb_store::secrets::value_hash_key().and_then(|k| ValueHasher::from_hex(&k));
+    stratadb_seance::summon(
+        &s.pool,
+        &snap,
+        &Request::new(table, pk),
+        report.as_ref(),
+        hasher.as_ref(),
+    )
+    .await
+    .map_err(map)
+}
+
+#[tauri::command]
+pub async fn seance_reveal(
+    state: State<'_, AppState>,
+    session_id: String,
+    table: String,
+    pk: Vec<String>,
+    column: String,
+) -> Result<Option<String>, CmdError> {
+    let s = session(&state, &session_id).await?;
+    let snap = stratadb_profiler::discover(&s.pool, DiscoverOptions::default()).await?;
+    stratadb_seance::reveal(&s.pool, &snap, &table, &pk, &column)
+        .await
+        .map_err(map)
+}

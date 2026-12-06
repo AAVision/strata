@@ -429,3 +429,75 @@ mod tests {
         assert_eq!(back, claim);
     }
 }
+
+/// A saved era report (metadata; `report_json` is loaded on demand).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct EraReportMeta {
+    pub id: String,
+    pub connection: String,
+    pub created_at: i64,
+    pub sensitivity: String,
+    pub tables: i64,
+    pub boundaries: i64,
+    pub faults: i64,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn insert_era_report(
+    c: &Connection,
+    meta: &EraReportMeta,
+    report_json: &str,
+) -> Result<(), StoreError> {
+    c.execute(
+        "INSERT INTO era_reports (id, connection, created_at, sensitivity, tables, boundaries, faults, report_json) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        rusqlite::params![
+            meta.id,
+            meta.connection,
+            meta.created_at,
+            meta.sensitivity,
+            meta.tables,
+            meta.boundaries,
+            meta.faults,
+            report_json
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn list_era_reports(
+    c: &Connection,
+    connection: &str,
+    limit: i64,
+) -> Result<Vec<EraReportMeta>, StoreError> {
+    let mut st = c.prepare(
+        "SELECT id, connection, created_at, sensitivity, tables, boundaries, faults FROM era_reports \
+         WHERE connection = ?1 ORDER BY created_at DESC LIMIT ?2",
+    )?;
+    let rows = st.query_map(rusqlite::params![connection, limit], |r| {
+        Ok(EraReportMeta {
+            id: r.get(0)?,
+            connection: r.get(1)?,
+            created_at: r.get(2)?,
+            sensitivity: r.get(3)?,
+            tables: r.get(4)?,
+            boundaries: r.get(5)?,
+            faults: r.get(6)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub fn get_era_report_json(c: &Connection, id: &str) -> Result<Option<String>, StoreError> {
+    use rusqlite::OptionalExtension;
+    Ok(c.query_row(
+        "SELECT report_json FROM era_reports WHERE id = ?1",
+        [id],
+        |r| r.get(0),
+    )
+    .optional()?)
+}
+
+pub fn delete_era_report(c: &Connection, id: &str) -> Result<bool, StoreError> {
+    Ok(c.execute("DELETE FROM era_reports WHERE id = ?1", [id])? > 0)
+}

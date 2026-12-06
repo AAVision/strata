@@ -184,7 +184,7 @@ pub fn conn_remove(store: &Store, name: &str) -> Result<ExitCode, CliError> {
     Ok(ExitCode::SUCCESS)
 }
 
-async fn open_pool(
+pub(crate) async fn open_pool(
     store: &Store,
     name: &str,
     limits: SessionLimits,

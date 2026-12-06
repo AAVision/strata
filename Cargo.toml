@@ -10,6 +10,8 @@ members = [
     "crates/evidence-sources",
     "crates/incidents",
     "crates/source-cloudwatch",
+    "crates/eras",
+    "crates/seance",
     "fixtures/generator",
     "fixtures/cw-mock",
     "benches/harness",
@@ -41,6 +43,9 @@ stratadb-profiler = { path = "crates/profiler" }
 stratadb-evidence-sources = { path = "crates/evidence-sources" }
 stratadb-incidents = { path = "crates/incidents" }
 stratadb-source-cloudwatch = { path = "crates/source-cloudwatch" }
+stratadb-eras = { path = "crates/eras" }
+stratadb-seance = { path = "crates/seance" }
+stratadb-fixtures = { path = "fixtures/generator" }
 
 [profile.release]
 debug = "line-tables-only"

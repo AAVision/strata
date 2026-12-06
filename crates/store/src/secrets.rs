@@ -11,6 +11,36 @@ fn account(keyring_ref: &str) -> String {
     format!("pg:{keyring_ref}")
 }
 
+/// The key for keyed value hashes (ADR-0004), created on first use. Returns
+/// `None` when no keychain is available (callers fall back to a per-run key,
+/// which makes hashes incomparable across runs).
+pub fn value_hash_key() -> Option<String> {
+    if let Some(k) = load_account("value-hash-key") {
+        return Some(k);
+    }
+    let mut seed = Vec::new();
+    for _ in 0..4 {
+        seed.extend_from_slice(uuid_like().as_bytes());
+    }
+    let key: String = blake3::hash(&seed)
+        .as_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    store_account("value-hash-key", &key).then_some(key)
+}
+
+fn uuid_like() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    h.write_u128(now);
+    format!("{:016x}{now}", h.finish())
+}
+
 /// AWS keys pasted for a CloudWatch source (JSON: id, secret, token), keyed by source name.
 pub fn store_aws(source_name: &str, json: &str) -> bool {
     store_account(&format!("aws:{source_name}"), json)

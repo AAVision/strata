@@ -19,6 +19,9 @@ stratadb-profiler.workspace = true
 stratadb-evidence-sources.workspace = true
 stratadb-incidents.workspace = true
 stratadb-source-cloudwatch.workspace = true
+stratadb-eras.workspace = true
+stratadb-seance.workspace = true
+stratadb-fixtures.workspace = true
 tokio-util = "0.7"
 clap = { version = "4", features = ["derive", "env"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

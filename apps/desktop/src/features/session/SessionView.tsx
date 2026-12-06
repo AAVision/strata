@@ -1,4 +1,4 @@
-import { Database, Layers, ShieldCheck, TableProperties, Unplug } from "lucide-react";
+import { Database, Ghost, Layers, ShieldCheck, TableProperties, Unplug } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -6,6 +6,7 @@ import { SafetyPanel } from "@/features/safety/SafetyPanel";
 import { SchemaPanel } from "@/features/schema/SchemaPanel";
 import { DigSitePanel } from "@/features/digsite/DigSitePanel";
 import { GuardPanel } from "@/features/guard/GuardPanel";
+import { SeancePanel } from "@/features/seance/SeancePanel";
 import type { SessionView as Session } from "@/lib/api";
 
 export function SessionView({ session, onDisconnect }: { session: Session; onDisconnect: () => void }) {
@@ -38,6 +39,11 @@ export function SessionView({ session, onDisconnect }: { session: Session; onDis
               <Layers className="size-3.5" /> Dig Site
             </span>
           </TabsTrigger>
+          <TabsTrigger value="seance">
+            <span className="inline-flex items-center gap-1.5">
+              <Ghost className="size-3.5" /> Séance
+            </span>
+          </TabsTrigger>
           <TabsTrigger value="guard">SQL guard</TabsTrigger>
         </TabsList>
         <div className="flex-1" />
@@ -52,7 +58,10 @@ export function SessionView({ session, onDisconnect }: { session: Session; onDis
         <SchemaPanel sessionId={session.session_id} />
       </TabsContent>
       <TabsContent value="digsite">
-        <DigSitePanel />
+        <DigSitePanel sessionId={session.session_id} />
+      </TabsContent>
+      <TabsContent value="seance">
+        <SeancePanel sessionId={session.session_id} />
       </TabsContent>
       <TabsContent value="guard">
         <GuardPanel />

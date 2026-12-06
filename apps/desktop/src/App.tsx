@@ -6,6 +6,7 @@ import { Input, Label } from "@/components/ui/input";
 import { ConnectionForm } from "@/features/connections/ConnectionForm";
 import { Sidebar, type Mode } from "@/features/connections/Sidebar";
 import { LogsHome } from "@/features/logs/LogsHome";
+import { DigSitePanel } from "@/features/digsite/DigSitePanel";
 import { SessionView } from "@/features/session/SessionView";
 import { api, errorMessage, inDesktopApp, type AppInfo, type ConnectionView, type SessionView as Session } from "@/lib/api";
 import { applyTheme, loadTheme, type Theme } from "@/lib/theme";
@@ -26,6 +27,7 @@ export default function App() {
   const [mode, setMode] = useState<Mode>("db");
   const [logSources, setLogSources] = useState<LogSource[]>([]);
   const [activeLog, setActiveLog] = useState<string | null>(null);
+  const [demoDig, setDemoDig] = useState(false);
 
   useEffect(() => applyTheme(theme), [theme]);
 
@@ -108,7 +110,10 @@ export default function App() {
           }
         }}
         onDeleteSaved={setConfirmDelete}
-        onNew={() => setActiveId(null)}
+        onNew={() => {
+          setActiveId(null);
+          setDemoDig(false);
+        }}
         onTheme={setTheme}
       />
 
@@ -127,6 +132,17 @@ export default function App() {
               refresh();
             }}
           />
+        ) : demoDig && !active ? (
+          <div className="flex h-full flex-col">
+            <div className="flex items-center gap-2 border-b border-border px-4 py-1.5 text-xs">
+              <button className="text-muted-foreground hover:text-foreground" onClick={() => setDemoDig(false)}>
+                ← Back
+              </button>
+            </div>
+            <div className="min-h-0 flex-1">
+              <DigSitePanel sessionId={null} />
+            </div>
+          </div>
         ) : active ? (
           <SessionView key={active.session_id} session={active} onDisconnect={() => closeSession(active.session_id)} />
         ) : (
@@ -140,6 +156,15 @@ export default function App() {
               <div className="rounded-lg border border-border bg-card p-5">
                 <ConnectionForm onConnected={addSession} onSaved={refresh} />
               </div>
+              <button
+                onClick={() => setDemoDig(true)}
+                className="mt-4 w-full rounded-lg border border-dashed border-border p-4 text-left hover:bg-muted/50"
+              >
+                <div className="font-medium">Try the Dig Site on synthetic data</div>
+                <div className="text-muted-foreground">
+                  Generates the fixture tables in memory (no database) and runs the era engine on them.
+                </div>
+              </button>
               {info && <p className="mt-4 font-mono text-[11px] text-muted-foreground">local store: {info.store_path}</p>}
             </div>
           </div>

@@ -17,7 +17,7 @@ use tauri::State;
 use crate::error::CmdError;
 use crate::state::{AppState, MAX_SESSIONS, Session};
 
-const PHASE: &str = "1 + logs";
+const PHASE: &str = "2–4 + logs";
 
 async fn blocking<R, F>(store: &Store, f: F) -> Result<R, CmdError>
 where

@@ -3251,10 +3251,13 @@ dependencies = [
  "secrecy",
  "serde_json",
  "stratadb-core",
+ "stratadb-eras",
  "stratadb-evidence-sources",
+ "stratadb-fixtures",
  "stratadb-incidents",
  "stratadb-pg-connector",
  "stratadb-profiler",
+ "stratadb-seance",
  "stratadb-source-cloudwatch",
  "stratadb-store",
  "thiserror",
@@ -3282,6 +3285,23 @@ dependencies = [
  "serde_json",
  "tokio",
  "wiremock",
+]
+
+[[package]]
+name = "stratadb-eras"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "proptest",
+ "serde",
+ "serde_json",
+ "stratadb-core",
+ "stratadb-fixtures",
+ "stratadb-pg-connector",
+ "stratadb-profiler",
+ "thiserror",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -3355,6 +3375,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "stratadb-seance"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "stratadb-core",
+ "stratadb-eras",
+ "stratadb-evidence-sources",
+ "stratadb-pg-connector",
+ "stratadb-profiler",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "stratadb-source-cloudwatch"
 version = "0.1.0"
 dependencies = [
@@ -3378,6 +3414,7 @@ dependencies = [
 name = "stratadb-store"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "criterion",
  "directories",
  "keyring",

@@ -4,8 +4,10 @@
 #![forbid(unsafe_code)]
 
 mod commands;
+mod digsite;
 mod error;
 mod logs;
+mod seance;
 mod state;
 
 use tauri::Manager;
@@ -28,6 +30,7 @@ pub fn run() {
             let store = stratadb_store::Store::open(&path)?;
             app.manage(state::AppState::new(store));
             app.manage(logs::LogsState::default());
+            app.manage(digsite::DigState::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -41,6 +44,15 @@ pub fn run() {
             commands::run_doctor,
             commands::discover_schema,
             commands::check_sql,
+            digsite::era_scan,
+            digsite::era_cancel,
+            digsite::era_reports,
+            digsite::era_report,
+            digsite::era_demo,
+            digsite::era_report_html,
+            seance::seance_tables,
+            seance::seance_summon,
+            seance::seance_reveal,
             logs::aws_profiles,
             logs::cw_sources,
             logs::cw_source_save,

@@ -1,0 +1,25 @@
+[package]
+name = "stratadb-seance"
+description = "Séance: the biography of one row, from the database alone (read-only)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+stratadb-core.workspace = true
+stratadb-pg-connector.workspace = true
+stratadb-profiler.workspace = true
+stratadb-eras.workspace = true
+stratadb-evidence-sources.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true
