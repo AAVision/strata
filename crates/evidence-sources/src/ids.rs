@@ -42,11 +42,74 @@ static TRACEPARENT: LazyLock<Regex> = LazyLock::new(|| {
 static REQUEST_ID_TEXT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(?:request[_ -]?id|x-request-id|req_id)[\s:=\x22']+([A-Za-z0-9][A-Za-z0-9._-]{7,63})").expect("valid regex")
 });
-/// `order_id=123`, `customer_id: "c-9"` in plain text.
+/// `order_id=123`, `customer_id: "c-9"`, `orderItemId=5`, `"userID": 7`,
+/// `account_uuid=…` in plain text (also inside JSON written into a message).
 static ENTITY_KV: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"\b([a-z][a-z0-9]{1,30})_id\s*[=:]\s*"?([A-Za-z0-9][A-Za-z0-9_-]{0,63})"#)
-        .expect("valid regex")
+    Regex::new(
+        r#"(?:^|[^A-Za-z0-9_])([A-Za-z][A-Za-z0-9_]{0,47}?(?:_id|_ID|_uuid|_UUID|Id|ID|Uuid|UUID))["']?\s*[=:]\s*["']?([A-Za-z0-9][A-Za-z0-9_-]{0,63})"#,
+    )
+    .expect("valid regex")
 });
+
+/// Entity names that are really request/trace plumbing, not tables.
+const NOT_ENTITIES: &[&str] = &[
+    "request",
+    "req",
+    "trace",
+    "span",
+    "task",
+    "correlation",
+    "x_request",
+    "aws_request",
+    "parent",
+    "parent_span",
+    "root",
+    "message",
+    "msg",
+    "event",
+    "log",
+    "thread",
+    "process",
+];
+
+const ID_SUFFIXES: &[&str] = &[
+    "_id", "_ID", "-id", "_uuid", "_UUID", "Uuid", "UUID", "Id", "ID",
+];
+
+/// `orderItemId` → `order_item`, `customerID` → `customer`, `user_uuid` →
+/// `user`, `Order-Id` → `order`. `None` when the key is not an entity id.
+pub fn entity_from_key(key: &str) -> Option<String> {
+    let stem = ID_SUFFIXES
+        .iter()
+        .find_map(|suf| key.strip_suffix(suf))
+        .filter(|s| !s.is_empty())?;
+    let e = snake(stem);
+    (e.len() >= 2 && e.len() <= 48 && !NOT_ENTITIES.contains(&e.as_str())).then_some(e)
+}
+
+/// camelCase / PascalCase / kebab / dotted → snake_case, lowercase.
+pub fn snake(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 4);
+    let mut prev_lower = false;
+    for c in s.chars() {
+        if c == '-' || c == '.' || c == ' ' || c == '_' {
+            if !out.ends_with('_') && !out.is_empty() {
+                out.push('_');
+            }
+            prev_lower = false;
+        } else if c.is_ascii_uppercase() {
+            if prev_lower && !out.ends_with('_') {
+                out.push('_');
+            }
+            out.push(c.to_ascii_lowercase());
+            prev_lower = false;
+        } else {
+            out.push(c);
+            prev_lower = c.is_ascii_lowercase() || c.is_ascii_digit();
+        }
+    }
+    out.trim_matches('_').to_owned()
+}
 static CELERY_TASK: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\bTask [\w.]+\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]")
         .expect("valid regex")
@@ -81,6 +144,26 @@ impl Acc {
     }
 }
 
+fn scan_fields(acc: &mut Acc, m: &serde_json::Map<String, Value>) {
+    for (k, v) in m {
+        let Some(val) = scalar(v) else { continue };
+        let kind = if REQUEST_KEYS.contains(&k.as_str()) {
+            IdKind::Request
+        } else if TRACE_KEYS.contains(&k.as_str()) {
+            IdKind::Trace
+        } else if SPAN_KEYS.contains(&k.as_str()) {
+            IdKind::Span
+        } else if TASK_KEYS.contains(&k.as_str()) {
+            IdKind::Task
+        } else if let Some(entity) = entity_from_key(k) {
+            IdKind::Entity(entity)
+        } else {
+            continue;
+        };
+        acc.push(kind, val, k, IdProvenance::Field);
+    }
+}
+
 /// Extract ids from structured fields (top level and one nested level) and from text.
 pub fn extract(
     fields: Option<&Value>,
@@ -100,33 +183,28 @@ pub fn extract(
         );
     }
     if let Some(Value::Object(map)) = fields {
-        let mut scan = |m: &serde_json::Map<String, Value>| {
-            for (k, v) in m {
-                let Some(val) = scalar(v) else { continue };
-                let kind = if REQUEST_KEYS.contains(&k.as_str()) {
-                    IdKind::Request
-                } else if TRACE_KEYS.contains(&k.as_str()) {
-                    IdKind::Trace
-                } else if SPAN_KEYS.contains(&k.as_str()) {
-                    IdKind::Span
-                } else if TASK_KEYS.contains(&k.as_str()) {
-                    IdKind::Task
-                } else if let Some(entity) = k.strip_suffix("_id").or_else(|| k.strip_suffix("Id"))
-                {
-                    if entity.is_empty() || entity.len() > 48 {
-                        continue;
-                    }
-                    IdKind::Entity(entity.to_ascii_lowercase())
-                } else {
-                    continue;
-                };
-                acc.push(kind, val, k, IdProvenance::Field);
-            }
-        };
-        scan(map);
-        for v in map.values() {
+        scan_fields(&mut acc, map);
+        for (k, v) in map {
             if let Value::Object(inner) = v {
-                scan(inner);
+                scan_fields(&mut acc, inner);
+                // `{"order": {"id": 42}}` → entity `order`.
+                let entity = snake(k);
+                if entity.len() >= 2
+                    && entity.len() <= 48
+                    && !NOT_ENTITIES.contains(&entity.as_str())
+                {
+                    for key in ["id", "uuid", "ID", "Id"] {
+                        if let Some(val) = inner.get(key).and_then(scalar) {
+                            acc.push(
+                                IdKind::Entity(entity.clone()),
+                                val,
+                                &format!("{k}.{key}"),
+                                IdProvenance::Field,
+                            );
+                            break;
+                        }
+                    }
+                }
             }
         }
     }
@@ -160,22 +238,20 @@ pub fn extract(
             IdProvenance::Pattern,
         );
     }
-    if fields.is_none() {
-        for c in ENTITY_KV.captures_iter(text).take(8) {
-            let entity = c[1].to_ascii_lowercase();
-            if matches!(
-                entity.as_str(),
-                "request" | "req" | "trace" | "span" | "task"
-            ) {
-                continue;
-            }
-            acc.push(
-                IdKind::Entity(entity.clone()),
-                c[2].to_owned(),
-                &format!("{entity}_id text"),
-                IdProvenance::Pattern,
-            );
+    // Also for structured events: messages often carry `order_id=…` text.
+    for c in ENTITY_KV.captures_iter(text).take(12) {
+        let Some(entity) = entity_from_key(&c[1]) else {
+            continue;
+        };
+        if REQUEST_KEYS.contains(&&c[1]) || TRACE_KEYS.contains(&&c[1]) {
+            continue;
         }
+        acc.push(
+            IdKind::Entity(entity),
+            c[2].to_owned(),
+            &format!("{} text", &c[1]),
+            IdProvenance::Pattern,
+        );
     }
     for c in CELERY_TASK.captures_iter(text).take(4) {
         acc.push(
@@ -217,6 +293,62 @@ mod tests {
         let has = |k: IdKind, v: &str| ids.iter().any(|i| i.kind == k && i.value == v);
         assert!(has(IdKind::Entity("order".into()), "123"));
         assert!(has(IdKind::Entity("customer".into()), "c-9"));
+        assert!(
+            !ids.iter()
+                .any(|i| i.kind == IdKind::Entity("request".into()))
+        );
+    }
+
+    #[test]
+    fn real_world_key_styles() {
+        for (k, want) in [
+            ("order_id", Some("order")),
+            ("orderId", Some("order")),
+            ("orderItemId", Some("order_item")),
+            ("customerID", Some("customer")),
+            ("CustomerId", Some("customer")),
+            ("user_uuid", Some("user")),
+            ("accountUUID", Some("account")),
+            ("Order-Id", Some("order")),
+            ("request_id", None),
+            ("parentSpanId", None),
+            ("id", None),
+            ("valid", None),
+            ("pid", None),
+            ("xId", None),
+        ] {
+            assert_eq!(entity_from_key(k).as_deref(), want, "{k}");
+        }
+        let f: Value = serde_json::from_str(
+            r#"{"msg":"charged","customerID":"c-1","orderItemId":9,"invoice":{"id":"0f8fad5b-d9cb-469f-a165-70867728950e","total":3},"ctx":{"accountUuid":"a-2"}}"#,
+        )
+        .expect("json");
+        let ids = extract(
+            Some(&f),
+            "payment failed for paymentId=771234 user_id: 55",
+            None,
+        );
+        let has = |e: &str, v: &str| {
+            ids.iter()
+                .any(|i| i.kind == IdKind::Entity(e.into()) && i.value == v)
+        };
+        assert!(has("customer", "c-1"));
+        assert!(has("order_item", "9"));
+        assert!(has("invoice", "0f8fad5b-d9cb-469f-a165-70867728950e"));
+        assert!(has("account", "a-2"));
+        assert!(has("payment", "771234"));
+        assert!(has("user", "55"));
+        let ids = extract(
+            None,
+            r#"{"orderId": 4521, "requestId": "abcdefgh12"} x_order_id=7"#,
+            None,
+        );
+        let has = |e: &str, v: &str| {
+            ids.iter()
+                .any(|i| i.kind == IdKind::Entity(e.into()) && i.value == v)
+        };
+        assert!(has("order", "4521"));
+        assert!(has("x_order", "7"));
         assert!(
             !ids.iter()
                 .any(|i| i.kind == IdKind::Entity("request".into()))

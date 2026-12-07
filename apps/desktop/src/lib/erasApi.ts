@@ -1,7 +1,7 @@
 // Typed wrappers for the Dig Site commands (src-tauri/src/digsite.rs).
 // Reports hold keyed value hashes, shapes and counts; never raw row values
 // (the synthetic demo is the only report with value labels).
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { Claim } from "./api";
 

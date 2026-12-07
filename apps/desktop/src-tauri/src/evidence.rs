@@ -142,6 +142,8 @@ pub(crate) struct CorrelationView {
     before_row: usize,
     unmapped: std::collections::BTreeMap<String, u64>,
     type_mismatch: u64,
+    /// Lookups that failed, e.g. `app.people.id: permission denied`.
+    errors: Vec<String>,
     lookups: u32,
     truncated: bool,
     /// First 300 links, missing rows first.
@@ -174,6 +176,7 @@ impl From<CorrelationReport> for CorrelationView {
             mappings: r.mappings,
             unmapped: r.unmapped,
             type_mismatch: r.type_mismatch,
+            errors: r.errors,
             lookups: r.lookups,
             truncated: r.truncated,
             sample,
@@ -225,40 +228,69 @@ pub async fn ev_correlate(
     Ok(rep.into())
 }
 
-/// Evidence records in open result sets whose entity ids match `table`'s row `key`
-/// (entity name = singular table name, e.g. `order` for `orders`).
-pub(crate) async fn mentions(logs: &LogsState, table: &str, key: &str) -> Vec<Mention> {
-    let tname = table.rsplit('.').next().unwrap_or(table);
-    let singular = tname.strip_suffix('s').unwrap_or(tname);
+/// Evidence records in open result sets that mention row `key` of `table`:
+/// an entity id that maps to this table (same rules as "Database links",
+/// including foreign-key names such as `buyer_id → accounts`) with that
+/// value, or, for long keys such as UUIDs, the key anywhere in the text.
+pub(crate) async fn mentions(
+    logs: &LogsState,
+    snap: &strata_profiler::schema::CatalogSnapshot,
+    table: &str,
+    key: &str,
+) -> Vec<Mention> {
+    use strata_correlate::{KeyType, normalize_key};
+    let names = strata_correlate::entities_for_table(snap, table);
+    let digits = !key.is_empty() && key.bytes().all(|b| b.is_ascii_digit());
+    let key_int = digits.then(|| normalize_key(KeyType::Integer, key));
+    let key_lc = key.to_ascii_lowercase();
+    // Text search only for keys too specific to collide (UUIDs, long codes).
+    let text_search = !digits && key.len() >= 8;
     let mut out = Vec::new();
     for (_, rs) in all_result_sets(logs).await {
         let Ok(rs) = rs.read() else { continue };
         for e in rs.events() {
-            for id in &e.ids {
-                if let IdKind::Entity(n) = &id.kind
-                    && (n == singular || n == tname)
-                    && id.value == key
+            let by_id = e.ids.iter().find(|id| {
+                let IdKind::Entity(n) = &id.kind else {
+                    return false;
+                };
+                names.contains(n)
+                    && match &key_int {
+                        Some(k) => {
+                            id.value.bytes().all(|b| b.is_ascii_digit())
+                                && &normalize_key(KeyType::Integer, &id.value) == k
+                        }
+                        None => id.value.eq_ignore_ascii_case(key),
+                    }
+            });
+            let via = match by_id {
+                Some(id) => id.source.clone(),
+                None if text_search
+                    && (e.message.to_ascii_lowercase().contains(&key_lc)
+                        || e.fields.as_ref().is_some_and(|f| {
+                            f.to_string().to_ascii_lowercase().contains(&key_lc)
+                        })) =>
                 {
-                    out.push(Mention {
-                        source_id: e.source_id.clone(),
-                        event_id: e.event_id.clone(),
-                        ts_ms: e.timestamp_ms,
-                        level: e.level.map(|l| format!("{l:?}").to_uppercase()),
-                        preview: redact(e.message.lines().next().unwrap_or(""))
-                            .chars()
-                            .take(160)
-                            .collect(),
-                        via: id.source.clone(),
-                        weak_id: strata_correlate::is_weak(strata_correlate::KeyType::Integer, key)
-                            && key.bytes().all(|b| b.is_ascii_digit()),
-                    });
-                    break;
+                    "key in text".to_owned()
                 }
-            }
+                None => continue,
+            };
+            out.push(Mention {
+                source_id: e.source_id.clone(),
+                event_id: e.event_id.clone(),
+                ts_ms: e.timestamp_ms,
+                level: e.level.map(|l| format!("{l:?}").to_uppercase()),
+                preview: redact(e.message.lines().next().unwrap_or(""))
+                    .chars()
+                    .take(160)
+                    .collect(),
+                via,
+                weak_id: key_int.as_deref().is_some_and(|k| k.len() < 6),
+            });
             if out.len() >= 500 {
-                return out;
+                break;
             }
         }
     }
+    out.sort_by_key(|m| m.ts_ms);
     out
 }

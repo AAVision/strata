@@ -1,5 +1,5 @@
 // Files / Loki / OTLP queries, correlation, and the synthetic demo workspace.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
 import type { CatalogSnapshot, Claim } from "./api";
 import type { Level, QueryView } from "./logsApi";
 
@@ -39,6 +39,8 @@ export interface CorrelationView {
   before_row: number;
   unmapped: Record<string, number>;
   type_mismatch: number;
+  /** Lookups that failed (`table.column: error`); those ids are left out. */
+  errors?: string[];
   lookups: number;
   truncated: boolean;
   sample: Link[];

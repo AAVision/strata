@@ -1,6 +1,6 @@
 // Typed wrappers for the CloudWatch viewer commands (src-tauri/src/logs.rs).
 // Everything returned is redacted unless an event is explicitly revealed.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
 
 export type Level = "trace" | "debug" | "info" | "warn" | "error" | "fatal";
 export const LEVELS: Level[] = ["trace", "debug", "info", "warn", "error", "fatal"];

@@ -1,6 +1,7 @@
 import { Cloud } from "lucide-react";
 import type { SourceView as Source } from "@/lib/logsApi";
 import { AddSourceForm } from "./AddSourceForm";
+import type { LinkTarget } from "@/features/evidence/ResultView";
 import { SourceView } from "./SourceView";
 
 interface Props {
@@ -8,10 +9,11 @@ interface Props {
   active: Source | null;
   onSaved: (s: Source) => void;
   onDeleted: () => void;
+  targets: LinkTarget[];
 }
 
-export function LogsHome({ mock, active, onSaved, onDeleted }: Props) {
-  if (active) return <SourceView key={active.name} source={active} mock={mock} onDeleted={onDeleted} />;
+export function LogsHome({ mock, active, onSaved, onDeleted, targets }: Props) {
+  if (active) return <SourceView key={active.name} source={active} mock={mock} onDeleted={onDeleted} targets={targets} />;
   return (
     <div className="h-full overflow-auto">
       <div className="mx-auto max-w-2xl px-6 py-10">

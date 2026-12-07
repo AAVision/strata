@@ -32,7 +32,81 @@ function Stat({ label, value, tone }: { label: string; value: React.ReactNode; t
   );
 }
 
-function LinksPanel({ q, sourceLabel, targets }: { q: QueryView; sourceLabel: string; targets: LinkTarget[] }) {
+/** Why ids did or did not link: the table chosen for each id kind, the kinds with no table, and failed lookups. */
+function MappingDiagnostics({ view }: { view: CorrelationView }) {
+  const unmapped = Object.entries(view.unmapped).sort((a, b) => b[1] - a[1]);
+  const errors = view.errors ?? [];
+  const nothing = view.mappings.length === 0 && unmapped.length === 0;
+  return (
+    <Card className="space-y-3 p-3 text-xs">
+      {nothing ? (
+        <p className="text-warn">
+          No entity ids were found in these events. Strata looks for keys ending in <span className="font-mono">_id</span>,{" "}
+          <span className="font-mono">Id</span>, <span className="font-mono">ID</span> or <span className="font-mono">_uuid</span> (
+          <span className="font-mono">order_id</span>, <span className="font-mono">customerID</span>,{" "}
+          <span className="font-mono">orderItemId</span>), objects such as <span className="font-mono">{"{\"order\": {\"id\": 5}}"}</span>, and{" "}
+          <span className="font-mono">order_id=5</span> in message text. Request, trace and span ids are not rows.
+        </p>
+      ) : (
+        <>
+          {view.mappings.length > 0 && (
+            <div>
+              <div className="mb-1 font-semibold text-muted-foreground">Id kinds mapped to tables (INFERRED)</div>
+              <table className="w-full">
+                <tbody>
+                  {view.mappings.map((m) => (
+                    <tr key={`${m.entity}-${m.table}-${m.column}`} className="border-t border-border/60">
+                      <td className="py-0.5 pr-3 font-mono">{m.entity}</td>
+                      <td className="py-0.5 pr-3 font-mono">
+                        {m.table}.{m.column}
+                      </td>
+                      <td className="py-0.5 pr-3 text-muted-foreground">{m.data_type}</td>
+                      <td className="py-0.5 text-muted-foreground">by {m.how}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {unmapped.length > 0 && (
+            <div>
+              <div className="mb-1 font-semibold text-muted-foreground">Id kinds with no matching table</div>
+              <div className="flex flex-wrap gap-1.5">
+                {unmapped.slice(0, 40).map(([e, n]) => (
+                  <span key={e} className="rounded border border-border px-1.5 py-0.5 font-mono">
+                    {e} <span className="text-muted-foreground">×{n.toLocaleString("en")}</span>
+                  </span>
+                ))}
+              </div>
+              <p className="mt-1 text-muted-foreground">
+                Matched by a foreign key column with that name (<span className="font-mono">buyer_id → accounts</span>) or a table named
+                after it (<span className="font-mono">order → orders</span>). Tables need a single-column primary key or unique column.
+              </p>
+            </div>
+          )}
+          {view.type_mismatch > 0 && (
+            <p className="text-warn">
+              {view.type_mismatch.toLocaleString("en")} id value(s) did not fit the key column's type (for example text in a bigint key)
+              and were skipped.
+            </p>
+          )}
+        </>
+      )}
+      {errors.length > 0 && (
+        <div className="text-bad">
+          <div className="mb-1 font-semibold">Lookups that failed (those ids are left out, not counted as absent)</div>
+          {errors.map((e) => (
+            <div key={e} className="font-mono">
+              {e}
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+export function LinksPanel({ q, sourceLabel, targets }: { q: { result_id: string }; sourceLabel: string; targets: LinkTarget[] }) {
   const [target, setTarget] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,8 +131,8 @@ function LinksPanel({ q, sourceLabel, targets }: { q: QueryView; sourceLabel: st
       <div className="p-6 text-muted-foreground">
         <p className="max-w-lg">
           Connect to a database (Databases in the left rail) to check whether the ids in these logs exist as rows. Ids such as{" "}
-          <span className="font-mono">order_id</span> are mapped to a table by name; every lookup is a read-only, indexed primary-key
-          query.
+          <span className="font-mono">order_id</span> or <span className="font-mono">customerID</span> are mapped to a table through
+          foreign keys or table names; every lookup is a read-only query on a primary key or unique index.
         </p>
       </div>
     );
@@ -96,9 +170,10 @@ function LinksPanel({ q, sourceLabel, targets }: { q: QueryView; sourceLabel: st
             <Stat label="lookups" value={view.lookups.toLocaleString("en")} />
             {view.truncated && <Badge tone="warn">truncated</Badge>}
           </div>
-          <CorrelationFlow view={view} sources={[sourceLabel]} />
+          <MappingDiagnostics view={view} />
+          {view.links_total > 0 && <CorrelationFlow view={view} sources={[sourceLabel]} />}
           <p className="text-[11px] text-muted-foreground">
-            Blue: the evidence source. Dashed purple: an id kind, mapped to a table by name (INFERRED). Red edge labels: ids whose row is
+            Blue: the evidence source. Dashed purple: an id kind, mapped to a table (INFERRED). Red edge labels: ids whose row is
             not in the table. Counts on the table nodes come from the sample below.
           </p>
           <Card className="overflow-hidden">

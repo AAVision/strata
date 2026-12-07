@@ -203,7 +203,12 @@ What to expect:
 - `Not checked: child shop.order_items … no index starts with (order_id)`. Séance never scans an unindexed relationship. So the D10 partial write is *not* flagged here; the report says why.
 - `sibling check shop.payments`: about 95% of peers have a payment, so the Wilson lower bound stays under 0.95 and no claim is made.
 - `era B1 after: follows after` for a row after a detected boundary.
-- In the desktop app: **Séance** tab (⌘4) → pick a table → enter the key → **Summon**. Eye icons reveal one field (fetched live, not stored). **Linked rows** is a zoomable graph: parents on the left, the row in the middle, children on the right; dashed edges are implicit links or missing rows (red), ochre marks same-xmin rows. **Mentioned in logs** lists log lines that name this row's key, but only while a log result is open (run a query under Logs & evidence first, §5.7, then summon again).
+- In the desktop app: **Séance** tab (⌘4) → type to search the table → enter the key → **Summon**. Expected:
+  - A **summary** in sentences at the top. For example: "The row exists", "Belongs to customers 5", "Points to coupons 77, which does not exist", "Has 3 order_items row(s)", "Mentioned in 12 log line(s), 2 of them errors". Each line has a **why?** link to its evidence.
+  - Tabs: **Timeline**, **Connections** (map and list), **Logs**, **Data** (masked; **reveal** one field at a time, fetched live, not stored) and **Details** (transaction-id reliability in plain words, comparison with similar rows, eras, tables not checked, evidence, limits).
+  - **Open** on a connected row looks it up the same way. **Back** and the **Path** trail return.
+  - A key that doesn't exist says so, and still shows log lines that mention it.
+  - **Logs** lists matching lines from open log results (§5.7), and **Search CloudWatch for <key>** runs one from there (§5.7 B3).
 
 Latency target (roadmap): p95 ≤ 2 s on S. The CLI prints `(N queries, M ms)`; please send me ~10 of those lines for different rows.
 
@@ -364,7 +369,16 @@ cargo run -p strata-fixtures --release -- --logs /tmp/strata-logs   # no databas
 ```
 In **Log files**, paste `/tmp/strata-logs/app.log` (or the folder), choose the range **all** and **Max events 50,000**, then **Run query**. Expected: 20,000 events, one error incident (`POST /api/orders/<n>/pay …`), 3 patterns, and a volume chart spread over 2019–2025. Your own files work the same: plain text, JSON lines, or `.gz`, up to 200 paths.
 
-**B. Link the ids to the fixture database.** Connect to the fixture (§6.2) in the same window, return to the log result, open **Database links**, pick the fixture session and click **Link to database**. `order_id` and `customer_id` are mapped to `shop.orders` and `shop.customers` by name; each lookup is an indexed primary-key query in a read-only transaction. Expected: most ids exist, a few hundred `order_id`s are **absent** (the log generator deliberately mentions orders that were never written; `logs_truth.json` lists them), and ids below 6 digits are marked **weak** (a small number could be a coincidence). Then summon one of the absent or existing orders in **Séance**: its **Mentioned in logs** section should list the matching lines.
+**B. Link the ids to the fixture database.** Connect to the fixture (§6.2) in the same window, return to the log result, open **Database links**, pick the fixture session and click **Link to database**. `order_id` and `customer_id` are mapped to `shop.orders` and `shop.customers` (the box above the graph says how: here **by foreign key**); each lookup is an indexed key query in a read-only transaction. Expected: most ids exist, a few hundred `order_id`s are **absent** (the log generator deliberately mentions orders that were never written; `logs_truth.json` lists them), and ids below 6 digits are marked **weak** (a small number could be a coincidence). Then summon one of the absent or existing orders in **Séance**: its **Mentioned in logs** section should list the matching lines (also for an absent order).
+
+**B2. CloudWatch → your database (the data journey).** The same **Database links** tab is on every CloudWatch result. With a database session open: run a CloudWatch query, open **Database links**, **Link to database**. Read the box above the graph first:
+- *Id kinds mapped to tables*: each id kind found in the logs, the table and column it was matched to, and how. Strata tries, in order: a foreign key column with that name anywhere in the schema (`buyer_id → accounts`), then a table named after it (`order → orders`, `category → categories`, `OrderItems`, `tbl_order`). When the logs carry UUIDs but the primary key is an integer, a unique UUID or public-id column (`public_id`, `uuid`, `external_id`, `*_number`, `code`, `slug`) is used instead.
+- *Id kinds with no matching table*: names it could not place. If one of yours is here, tell me the log key and the table it should map to.
+- *Lookups that failed*: e.g. a permission error on one table. Those ids are left out, not counted as absent.
+
+Recognised id spellings: `order_id`, `orderId`, `OrderID`, `order_uuid`, `orderItemId` (→ `order_item`), `{"order": {"id": 5}}`, and `order_id=5` / `"orderId": 5` inside message text. Request, trace and span ids are not treated as rows.
+
+**B3. Séance → CloudWatch.** Summon a row with a single-column key. Under **Mentioned in logs**, **Search CloudWatch for <key>**: pick the source, tick log groups, choose 24h / 7d / 30d, **Search**. It runs a CloudWatch query filtered server-side to events containing the key (at most 5,000 events; CloudWatch bills the data scanned), then re-summons the row and lists the matching events. Integer keys are only matched through ids that map to this table; UUIDs and other long keys are also matched anywhere in the text.
 
 **C. Grafana Loki (your own or a throwaway one).** A throwaway Loki on Docker (I haven't run this one myself):
 ```bash
@@ -427,6 +441,11 @@ In the demo **Dig Site**, click **Run demo scan**. It generates the fixture tabl
 **Frame time (Phase 3 exit criterion, please measure):** under the overview strip, a small grey line reads `draw X ms (max Y ms over N frames, …)`. Move the mouse over the canvas for a few seconds (every move redraws), then send me that line, plus your window size. On this build machine (Linux, WebKitGTK, software rendering under Xvfb, debug build) it read `draw 1.0 ms (max 4.0 ms over 11 frames, 7 rows, 662×480 css px @1x)`.
 
 **Cold start:** time from `open` (or `npm run tauri dev` finishing its build) to the window being interactive; a stopwatch is fine. Release build: `npm run tauri build`, then open the `.app` from `src-tauri/target/release/bundle/macos/`.
+
+### 6.3b Notifications and keychain prompts
+
+- **Notifications:** every error (any screen, including CloudWatch and Follow polling) shows a red toast that stays until dismissed; finished work (connect, safety check, Dig Site scan, Séance, log and CloudWatch queries, Logs Insights, linking, report export) shows a green toast for a few seconds with a short result, e.g. "CloudWatch query finished · 5,456 events · 0.8 s". The bell in the left rail counts unread ones (red if any is an error) and keeps the last 100. Every notification is also sent to macOS Notification Center, whether or not Strata is in front (macOS asks for permission once, at startup). The bell panel has **Also show as system notifications** (on by default) and **Send test**. In a development build (`npm run tauri dev`) macOS lists these notifications under the terminal app that started Strata, so allow notifications for that app in System Settings → Notifications; the built app (`npm run tauri build`) appears as Strata. Focus / Do Not Disturb hides them. Quick check without services: Logs & evidence → Log files → a path that doesn't exist → Run (red toast); Demo → Logs → rows → Generate (green toast).
+- **Keychain prompts:** each saved secret (database password, pasted AWS keys, the hash key) is now read from the keychain at most once per app launch, so macOS asks at most once per item per launch (choose **Always Allow**). A development build gets a new code signature on every rebuild, so after `npm run tauri dev` rebuilds, macOS may ask once more; a signed release build keeps "Always Allow". Connecting a saved connection that has no stored password now offers **Remember in the OS keychain** (saved only if the connection succeeds).
 
 ### 6.4 Frontend checks (no database needed)
 

@@ -298,9 +298,38 @@ fn axis_us(kind: AxisKind, v: &str) -> Option<i64> {
     }
 }
 
-fn singular(name: &str) -> &str {
-    name.strip_suffix("ies")
-        .map_or_else(|| name.strip_suffix('s').unwrap_or(name), |_| name)
+fn singular(name: &str) -> String {
+    let n = strata_evidence_sources::ids::snake(name);
+    if let Some(stem) = n.strip_suffix("ies") {
+        format!("{stem}y")
+    } else if let Some(stem) = n.strip_suffix("sses") {
+        format!("{stem}ss")
+    } else if n.ends_with("ss") || n.ends_with("us") || n.ends_with("is") {
+        n
+    } else if let Some(stem) = n.strip_suffix('s') {
+        stem.to_owned()
+    } else {
+        n
+    }
+}
+
+/// Entity names a column could use for rows of table `name`
+/// (`categories` → `category`, `OrderItems` → `order_item`, `tbl_user` → `user`).
+fn entity_names(name: &str) -> Vec<String> {
+    let mut v = vec![singular(name), strata_evidence_sources::ids::snake(name)];
+    for p in ["tbl_", "tb_", "t_", "app_"] {
+        if let Some(rest) = v[0].clone().strip_prefix(p) {
+            v.push(rest.to_owned());
+        }
+    }
+    v
+}
+
+/// Same type, or both integers (`integer` columns often reference `bigint` keys).
+fn compatible_types(a: &str, b: &str) -> bool {
+    let int = |t: &str| matches!(t, "smallint" | "integer" | "bigint");
+    let (a, b) = (a.to_ascii_lowercase(), b.to_ascii_lowercase());
+    a == b || (int(&a) && int(&b))
 }
 
 /// Fetch one field of one row, unmasked, for an explicit user reveal. Never stored.
@@ -704,26 +733,33 @@ pub async fn summon(
             }
         }
     }
-    if let [pk] = t.primary_key.as_slice() {
-        let implicit_col = format!("{}_id", singular(&t.name));
+    if let [pk] = t.primary_key.as_slice()
+        && let Some(pkc) = sql::col(t, pk)
+    {
+        let names = entity_names(&t.name);
         for ct in &snap.tables {
             if ct.qualified_name() == t.qualified_name() {
                 continue;
             }
-            let declared = ct
-                .foreign_keys
-                .iter()
-                .any(|f| f.columns == [implicit_col.clone()]);
-            if !declared
-                && let Some(c) = sql::col(ct, &implicit_col)
-                && sql::col(t, pk).is_some_and(|p| p.data_type == c.data_type)
-            {
-                child_specs.push((
-                    ct,
-                    vec![implicit_col.clone()],
-                    format!("{}.{implicit_col} (no constraint)", ct.name),
-                    true,
-                ));
+            for c in &ct.columns {
+                // `order_id`, `orderId`, `OrderID` naming this table, with a compatible type.
+                let names_me = strata_evidence_sources::ids::entity_from_key(&c.name)
+                    .is_some_and(|e| names.contains(&e));
+                if !names_me || !compatible_types(&pkc.data_type, &c.data_type) {
+                    continue;
+                }
+                let declared = ct
+                    .foreign_keys
+                    .iter()
+                    .any(|f| f.columns.len() == 1 && f.columns[0] == c.name);
+                if !declared {
+                    child_specs.push((
+                        ct,
+                        vec![c.name.clone()],
+                        format!("{}.{} (no constraint)", ct.name, c.name),
+                        true,
+                    ));
+                }
             }
         }
     }
@@ -1102,7 +1138,14 @@ mod tests {
     #[test]
     fn singular_names() {
         assert_eq!(singular("orders"), "order");
-        assert_eq!(singular("categories"), "categories");
+        assert_eq!(singular("categories"), "category");
         assert_eq!(singular("audit_log"), "audit_log");
+        assert_eq!(singular("OrderItems"), "order_item");
+        assert_eq!(singular("addresses"), "address");
+        assert_eq!(singular("status"), "status");
+        assert_eq!(singular("analysis"), "analysis");
+        assert!(entity_names("tbl_users").contains(&"user".to_owned()));
+        assert!(compatible_types("bigint", "integer"));
+        assert!(!compatible_types("uuid", "text"));
     }
 }

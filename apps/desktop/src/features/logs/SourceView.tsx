@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { AlertTriangle, CheckCircle2, KeyRound, Loader2, Play, Radio, ShieldCheck, Square, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, KeyRound, Link2, Loader2, Play, Radio, ShieldCheck, Square, Trash2 } from "lucide-react";
+import { LinksPanel, type LinkTarget } from "@/features/evidence/ResultView";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, inputClass } from "@/components/ui/input";
@@ -40,7 +41,18 @@ const FOLLOW_INTERVAL_MS = 5000;
 /** Errors that usually mean pasted keys are missing, wrong or expired. */
 const CREDENTIAL_ERROR = /expired|access keys|security token|signature|credential|UnrecognizedClient|InvalidClientTokenId/i;
 
-export function SourceView({ source, mock, onDeleted }: { source: Source; mock: string | null; onDeleted: () => void }) {
+export function SourceView({
+  source,
+  mock,
+  onDeleted,
+  targets,
+}: {
+  source: Source;
+  mock: string | null;
+  onDeleted: () => void;
+  /** Open database sessions the ids can be linked against. */
+  targets: LinkTarget[];
+}) {
   const [groups, setGroups] = useState<LogGroupInfo[]>([]);
   const [preset, setPreset] = useState<number | null>(3_600_000);
   const [customStart, setCustomStart] = useState(() => toLocalInput(Date.now() - 3_600_000));
@@ -429,6 +441,11 @@ export function SourceView({ source, mock, onDeleted }: { source: Source; mock: 
                   <TabsTrigger value="events">Events</TabsTrigger>
                   <TabsTrigger value="patterns">Patterns ({a.patterns.length})</TabsTrigger>
                   <TabsTrigger value="insights">Logs Insights</TabsTrigger>
+                  <TabsTrigger value="links">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Link2 className="size-3.5" /> Database links
+                    </span>
+                  </TabsTrigger>
                 </TabsList>
                 <TabsContent value="incidents">
                   <IncidentsPanel
@@ -445,6 +462,9 @@ export function SourceView({ source, mock, onDeleted }: { source: Source; mock: 
                 </TabsContent>
                 <TabsContent value="insights">
                   <InsightsPanel source={source.name} groups={groups} startMs={range.start} endMs={range.end} />
+                </TabsContent>
+                <TabsContent value="links">
+                  <LinksPanel key={result.resultId} q={{ result_id: result.resultId }} sourceLabel={source.name} targets={targets} />
                 </TabsContent>
               </Tabs>
             </>

@@ -32,8 +32,9 @@ import { LogsHome } from "@/features/logs/LogsHome";
 import { SESSION_TABS, SessionView, type SessionTab } from "@/features/session/SessionView";
 import { CommandPalette, type Command } from "@/features/shell/CommandPalette";
 import { HomePage } from "@/features/shell/HomePage";
+import { Toaster } from "@/features/shell/Notifications";
 import { IconRail, type Section } from "@/features/shell/IconRail";
-import { api, errorMessage, inDesktopApp, type AppInfo, type ConnectionView, type SessionView as Session } from "@/lib/api";
+import { api, inDesktopApp, type AppInfo, type ConnectionView, type SessionView as Session } from "@/lib/api";
 import { evidenceApi } from "@/lib/evidenceApi";
 import { logsApi, type SourceView as LogSource } from "@/lib/logsApi";
 import { applyTheme, loadTheme, type Theme } from "@/lib/theme";
@@ -55,9 +56,9 @@ export default function App() {
   const [tabs, setTabs] = useState<Record<string, SessionTab>>({});
   const [theme, setTheme] = useState<Theme>(loadTheme);
   const [connecting, setConnecting] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const [askPassword, setAskPassword] = useState<ConnectionView | null>(null);
   const [password, setPassword] = useState("");
+  const [rememberPw, setRememberPw] = useState(true);
   const [confirmDelete, setConfirmDelete] = useState<ConnectionView | null>(null);
   const [section, setSection] = useState<Section>("home");
   const [logSources, setLogSources] = useState<LogSource[]>([]);
@@ -76,13 +77,13 @@ export default function App() {
   }, [sidebarOpen]);
 
   const refresh = useCallback(() => {
-    api.listConnections().then(setConnections).catch((e) => setToast(errorMessage(e)));
-    logsApi.sources().then(setLogSources).catch((e) => setToast(errorMessage(e)));
+    api.listConnections().then(setConnections).catch(() => undefined /* notified by the invoke wrapper */);
+    logsApi.sources().then(setLogSources).catch(() => undefined /* notified by the invoke wrapper */);
   }, []);
 
   useEffect(() => {
     if (!desktop) return;
-    api.appInfo().then(setInfo).catch((e) => setToast(errorMessage(e)));
+    api.appInfo().then(setInfo).catch(() => undefined /* notified by the invoke wrapper */);
     refresh();
   }, [desktop, refresh]);
 
@@ -110,17 +111,18 @@ export default function App() {
   }, []);
 
   const connectSaved = useCallback(
-    async (c: ConnectionView, pw: string | null) => {
+    async (c: ConnectionView, pw: string | null, remember = false) => {
       setConnecting(c.name);
       try {
-        addSession(await api.connectSaved(c.name, pw));
-      } catch (e) {
-        setToast(errorMessage(e));
+        addSession(await api.connectSaved(c.name, pw, null, remember));
+        if (remember && pw) refresh();
+      } catch {
+        // Already shown as a notification by the invoke wrapper.
       } finally {
         setConnecting(null);
       }
     },
-    [addSession],
+    [addSession, refresh],
   );
 
   const startConnect = useCallback(
@@ -325,6 +327,7 @@ export default function App() {
             <LogsHome
               mock={info?.cloudwatch_mock ?? null}
               active={cwActive}
+              targets={targets}
               onSaved={(s) => {
                 refresh();
                 setLogSources((prev) => [...prev.filter((x) => x.name !== s.name), s]);
@@ -347,14 +350,14 @@ export default function App() {
         <DialogContent>
           <DialogTitle className="mb-1 font-semibold">Password for {askPassword?.name}</DialogTitle>
           <DialogDescription className="mb-4 text-muted-foreground">
-            {askPassword?.user}@{askPassword?.host}. Used for this session only; leave empty to use PGPASSWORD or ~/.pgpass.
+            {askPassword?.user}@{askPassword?.host}. Leave empty to use PGPASSWORD or ~/.pgpass.
           </DialogDescription>
           <form
             onSubmit={(e) => {
               e.preventDefault();
               const c = askPassword;
               setAskPassword(null);
-              if (c) void connectSaved(c, password || null);
+              if (c) void connectSaved(c, password || null, rememberPw);
               setPassword("");
             }}
             className="space-y-4"
@@ -363,6 +366,13 @@ export default function App() {
               <Label htmlFor="session-pw">Password</Label>
               <Input id="session-pw" type="password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
             </div>
+            <label className="flex items-start gap-2 text-xs">
+              <input type="checkbox" className="mt-0.5" checked={rememberPw} onChange={(e) => setRememberPw(e.target.checked)} />
+              <span>
+                Remember in the OS keychain (saved only if the connection succeeds), so this connection stops asking. macOS may ask once
+                per app launch to let Strata read it.
+              </span>
+            </label>
             <div className="flex justify-end">
               <Button type="submit">Connect</Button>
             </div>
@@ -389,8 +399,8 @@ export default function App() {
                 try {
                   await api.deleteConnection(c.name);
                   refresh();
-                } catch (e) {
-                  setToast(errorMessage(e));
+                } catch {
+                  // Already shown as a notification by the invoke wrapper.
                 }
               }}
             >
@@ -400,15 +410,7 @@ export default function App() {
         </DialogContent>
       </Dialog>
 
-      {toast && (
-        <div role="alert" className="fixed bottom-4 right-4 z-50 flex max-w-md items-start gap-2 rounded-md border border-bad/40 bg-card px-3 py-2 text-xs shadow-lg">
-          <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-bad" />
-          <span className="flex-1">{toast}</span>
-          <button className="text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} aria-label="Dismiss">
-            ✕
-          </button>
-        </div>
-      )}
+      <Toaster />
       {connecting && (
         <div className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-xs shadow">
           <Loader2 className="size-3.5 animate-spin" /> Connecting to {connecting}…

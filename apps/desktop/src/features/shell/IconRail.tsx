@@ -1,6 +1,7 @@
 import { Database, FlaskConical, Home, Monitor, Moon, ScrollText, Search, Sun } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Theme } from "@/lib/theme";
+import { NotificationBell } from "./Notifications";
 import { cn } from "@/lib/utils";
 
 export type Section = "home" | "db" | "logs" | "demo";
@@ -93,6 +94,7 @@ export function IconRail({
         />
       ))}
       <div className="flex-1" />
+      <NotificationBell />
       <RailButton label="Search and commands (⌘K)" icon={Search} onClick={onPalette} />
       <RailButton label={`Theme: ${theme} (click to change)`} icon={ThemeIcon} onClick={() => onTheme(nextTheme[theme])} />
     </nav>

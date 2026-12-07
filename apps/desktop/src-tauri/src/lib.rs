@@ -24,6 +24,8 @@ pub fn run() {
         .try_init();
 
     let result = tauri::Builder::default()
+        // Local OS notifications only (errors, finished work); nothing is sent off the machine.
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let path = strata_core::env::var("STORE")
                 .map(std::path::PathBuf::from)

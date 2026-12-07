@@ -5,7 +5,31 @@
 //!
 //! Shared by the CLI and the desktop app, so both see the same saved passwords.
 
+//! Each secret is read from the keychain at most once per process and then
+//! kept in memory (as it would be anyway while in use): on macOS every
+//! keychain read can show a password prompt, so repeated reads (one per
+//! query, poll or Séance summon) meant repeated prompts.
+
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
 const SERVICE: &str = "strata";
+
+/// account -> secret (`None`: known to be absent). Process memory only.
+fn cache() -> &'static Mutex<HashMap<String, Option<String>>> {
+    static C: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+    C.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn cached(account: &str) -> Option<Option<String>> {
+    cache().lock().ok()?.get(account).cloned()
+}
+
+fn remember(account: &str, v: Option<String>) {
+    if let Ok(mut c) = cache().lock() {
+        c.insert(account.to_owned(), v);
+    }
+}
 /// Keychain service used before the rename from StrataDB; read (and copied to
 /// the new service) when the new one has no entry, and deleted with it.
 const LEGACY_SERVICE: &str = "stratadb";
@@ -71,7 +95,10 @@ fn store_account(account: &str, secret: &str) -> bool {
         }
     };
     match entry.set_password(secret) {
-        Ok(()) => true,
+        Ok(()) => {
+            remember(account, Some(secret.to_owned()));
+            true
+        }
         Err(e) => {
             tracing::warn!("could not store secret in OS keychain: {e}");
             false
@@ -97,13 +124,17 @@ fn read(service: &str, account: &str) -> Option<String> {
 }
 
 fn load_account(account: &str) -> Option<String> {
-    if let Some(p) = read(SERVICE, account) {
-        return Some(p);
+    if let Some(v) = cached(account) {
+        return v;
     }
-    // Entry saved before the rename: copy it to the new service, keep the old one.
-    let p = read(LEGACY_SERVICE, account)?;
-    store_account(account, &p);
-    Some(p)
+    let v = read(SERVICE, account).or_else(|| {
+        // Entry saved before the rename: copy it to the new service, keep the old one.
+        let p = read(LEGACY_SERVICE, account)?;
+        store_account(account, &p);
+        Some(p)
+    });
+    remember(account, v.clone());
+    v
 }
 
 /// Delete a secret (best effort).
@@ -112,9 +143,23 @@ pub fn delete(keyring_ref: &str) {
 }
 
 fn delete_account(account: &str) {
+    remember(account, None);
     for service in [SERVICE, LEGACY_SERVICE] {
         if let Ok(entry) = keyring::Entry::new(service, account) {
             let _ = entry.delete_credential();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cache_answers_without_the_keychain() {
+        remember("t:cached", Some("s3cret".into()));
+        assert_eq!(load_account("t:cached").as_deref(), Some("s3cret"));
+        remember("t:absent", None);
+        assert_eq!(load_account("t:absent"), None);
     }
 }

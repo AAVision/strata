@@ -271,6 +271,10 @@ pub enum ConnectInput {
         /// session (when the connection was saved without remembering it).
         #[serde(default)]
         url: Option<String>,
+        /// Store `password` in the OS keychain once the connection succeeds,
+        /// so this saved connection stops asking for it.
+        #[serde(default)]
+        remember: bool,
     },
     /// A one-off target (URL or fields). Nothing is saved.
     Adhoc {
@@ -301,11 +305,13 @@ pub async fn connect(
             "at most {MAX_SESSIONS} sessions can be open; disconnect one first"
         )));
     }
+    let mut remember_rec: Option<ConnectionRecord> = None;
     let (cfg, password, label, connection_id) = match input {
         ConnectInput::Saved {
             name,
             password,
             url,
+            remember,
         } => {
             let url_pw = match url {
                 Some(u) => strata_pg_connector::parse_postgres_url(&u)?.password,
@@ -317,7 +323,11 @@ pub async fn connect(
             })
             .await?
             .ok_or_else(|| CmdError::NotFound(format!("no connection named '{name}'")))?;
-            let pw = secret(password).or(url_pw).or_else(|| {
+            let typed = secret(password);
+            if remember && typed.is_some() {
+                remember_rec = Some(rec.clone());
+            }
+            let pw = typed.or(url_pw).or_else(|| {
                 rec.keyring_ref
                     .as_deref()
                     .and_then(secrets::load)
@@ -341,6 +351,17 @@ pub async fn connect(
         }
     };
     let pool = ReadOnlyPool::connect(&cfg, password.as_ref(), state.limits).await?;
+    // Remember only a password that just worked.
+    if let (Some(mut rec), Some(pw)) = (remember_rec, password.as_ref())
+        && secrets::store(&rec.id, pw.expose_secret())
+    {
+        rec.keyring_ref = Some(rec.id.clone());
+        rec.updated_at = repo::now_unix();
+        let _ = blocking(&state.store, move |s| {
+            s.write(move |c| repo::upsert_connection(c, &rec))
+        })
+        .await;
+    }
     drop(password);
     let session_id = new_id(&label);
     let view = SessionView {

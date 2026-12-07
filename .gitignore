@@ -32,3 +32,6 @@ fixtures/out/
 *.db
 *.db-wal
 *.db-shm
+
+# TypeScript incremental build info
+*.tsbuildinfo

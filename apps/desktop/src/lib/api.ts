@@ -1,6 +1,7 @@
 // Typed wrappers around the Tauri commands in src-tauri/src/commands.rs.
 // The backend never returns passwords or raw row values.
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isTauri } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
 
 export type Status = "OBSERVED" | "INFERRED";
 
@@ -172,9 +173,9 @@ export const api = {
     remember_password: boolean;
   }) => invoke<ConnectionView>("save_connection", { input }),
   deleteConnection: (name: string) => invoke<void>("delete_connection", { name }),
-  connectSaved: (name: string, password?: string | null, url?: string | null) =>
+  connectSaved: (name: string, password?: string | null, url?: string | null, remember = false) =>
     invoke<SessionView>("connect", {
-      input: { kind: "saved", name, password: password ?? null, url: url ?? null },
+      input: { kind: "saved", name, password: password ?? null, url: url ?? null, remember },
     }),
   connectAdhoc: (target: Target, password?: string | null) =>
     invoke<SessionView>("connect", { input: { kind: "adhoc", target, password: password ?? null } }),

@@ -40,23 +40,75 @@ pub struct NoAxis {
     pub reason: String,
 }
 
-const CREATED_NAMES: [&str; 8] = [
+/// Creation-time names, compared after [`snake`] so `createdAt`, `CreatedOn`,
+/// `dateCreated` and `creationTime` (ORM spellings) count too.
+const CREATED_NAMES: &[&str] = &[
     "created_at",
     "created",
     "inserted_at",
+    "inserted",
     "date_created",
     "creation_date",
     "created_on",
+    "created_date",
+    "created_time",
+    "created_timestamp",
+    "creation_time",
+    "creation_timestamp",
+    "create_time",
+    "create_date",
+    "insert_time",
+    "insertion_time",
+    "added_at",
+    "date_added",
     "ts",
     "timestamp",
 ];
-const UPDATE_NAMES: [&str; 5] = [
+/// Times that change after insert (or never apply to most rows): never an axis.
+const UPDATE_NAMES: &[&str] = &[
     "updated_at",
     "modified_at",
     "updated",
     "modified",
     "last_modified",
+    "updated_on",
+    "modified_on",
+    "updated_date",
+    "modified_date",
+    "update_time",
+    "last_updated",
+    "last_update",
+    "deleted_at",
+    "archived_at",
+    "last_seen_at",
+    "last_login_at",
+    "last_used_at",
+    "expires_at",
 ];
+
+/// `createdAt` → `created_at`, `DateCreated` → `date_created`.
+fn snake(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 4);
+    let mut prev_lower = false;
+    for c in s.chars() {
+        if c == '-' || c == ' ' || c == '_' {
+            if !out.is_empty() && !out.ends_with('_') {
+                out.push('_');
+            }
+            prev_lower = false;
+        } else if c.is_ascii_uppercase() {
+            if prev_lower {
+                out.push('_');
+            }
+            out.push(c.to_ascii_lowercase());
+            prev_lower = false;
+        } else {
+            out.push(c);
+            prev_lower = c.is_ascii_lowercase() || c.is_ascii_digit();
+        }
+    }
+    out
+}
 
 fn is_time_type(t: &str) -> bool {
     let t = t.to_ascii_lowercase();
@@ -121,7 +173,7 @@ pub fn choose(
         if !is_time_type(&c.data_type) {
             continue;
         }
-        let lname = c.name.to_ascii_lowercase();
+        let lname = snake(&c.name);
         if UPDATE_NAMES.contains(&lname.as_str()) {
             continue;
         }
@@ -385,6 +437,41 @@ mod tests {
         assert_eq!(a.column, "created_at");
         assert!(a.indexed);
         assert_eq!(a.kind, AxisKind::Timestamp);
+    }
+
+    #[test]
+    fn orm_spellings() {
+        // Prisma/TypeORM: camelCase, no DB default, uuid (v4) primary key.
+        let t = table(
+            vec![
+                col("id", "uuid", true, None),
+                col("updatedAt", "timestamp(3) without time zone", true, None),
+                col("createdAt", "timestamp(3) without time zone", true, None),
+                col("deletedAt", "timestamp with time zone", false, None),
+            ],
+            "id",
+            &[],
+        );
+        let a = choose(&t, None, Some(false)).expect("axis");
+        assert_eq!(a.column, "createdAt");
+        for (name, want) in [
+            ("CreatedOn", true),
+            ("dateCreated", true),
+            ("creationTime", true),
+            ("updatedAt", false),
+            ("last_login_at", false),
+        ] {
+            let t = table(
+                vec![
+                    col("id", "bigint", true, None),
+                    col(name, "timestamptz", true, None),
+                ],
+                "id",
+                &[],
+            );
+            let a = choose(&t, None, None).expect("axis");
+            assert_eq!(a.kind == AxisKind::Timestamp, want, "{name}");
+        }
     }
 
     #[test]

@@ -112,11 +112,13 @@ pub async fn seance_summon(
     )
     .await
     .map_err(map)?;
-    if bio.found
-        && let [key] = pk.as_slice()
-    {
-        let m = crate::evidence::mentions(&logs, &table, key).await;
-        bio.attach_mentions(m, "entity id in open log result sets, mapped by table name");
+    // Also for rows that are not found: logs naming a missing row are evidence too.
+    if let [key] = pk.as_slice() {
+        let m = crate::evidence::mentions(&logs, &snap, &table, key).await;
+        bio.attach_mentions(
+            m,
+            "entity id in open log result sets, mapped by foreign key or table name; long keys also by text",
+        );
     }
     Ok(bio)
 }

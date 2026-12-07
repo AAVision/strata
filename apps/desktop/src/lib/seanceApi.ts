@@ -1,6 +1,6 @@
 // Typed wrappers for Séance (src-tauri/src/seance.rs). Field values arrive
 // masked; `reveal` fetches one field live for this session only.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
 import type { Claim, Status } from "./api";
 
 export interface SeanceTable {
