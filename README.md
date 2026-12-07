@@ -25,6 +25,8 @@ cargo build --release -p strata-cli && ./target/release/strata --help    # CLI
 cd apps/desktop && npm ci && npm run tauri dev                               # desktop app
 ```
 
+Installers (`.dmg`, `.deb`/`.rpm`/`.AppImage`, Windows `.exe`): `scripts/package.sh` (see [docs/packaging.md](docs/packaging.md)).
+
 ![Home](docs/screenshots/ui-home.png)
 
 | Schema map | Dig Site (zoomed) |

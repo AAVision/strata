@@ -35,3 +35,6 @@ fixtures/out/
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# Built installers (scripts/package.sh)
+dist-packages/
