@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Biography, Linked } from "./seanceApi";
-import { buildStory, rowTitle } from "./seanceStory";
+import { bioMarkdown, buildStory, healthHeadline, rowFindings, rowTitle } from "./seanceStory";
 
 const link = (p: Partial<Linked>): Linked => ({
   relation: "parent",
@@ -72,5 +72,29 @@ describe("buildStory", () => {
     const s = buildStory(missing);
     expect(s[0]?.tone).toBe("bad");
     expect(s[1]?.text).toMatch(/Yet 1 log line\(s\) mention it/);
+  });
+});
+
+describe("row health", () => {
+  it("merges the health check with what the biography shows, worst first", () => {
+    const b = bio({
+      links: [link({ table: "shop.coupons", key: "77", exists: false })],
+      fields: [{ name: "status", data_type: "text", masked: "PAID | x", is_null: false, sensitive: false }],
+    });
+    const f = rowFindings(b, {
+      found: true,
+      findings: [{ level: "warn", column: "status", title: "status = “PAID ” is not one of the usual values", detail: "…" }],
+      columns_checked: 5,
+      columns_with_stats: 5,
+      notes: [],
+      queries: 2,
+    });
+    expect(f.map((x) => x.level)).toEqual(["bad", "warn"]);
+    expect(healthHeadline(f)).toEqual({ tone: "bad", text: "1 thing looks wrong and 1 is unusual." });
+    expect(healthHeadline([])).toEqual({ tone: "ok", text: "Nothing looks wrong with this row." });
+    const md = bioMarkdown(b, f, buildStory(b));
+    expect(md).toContain("# orders 1042");
+    expect(md).toContain("**Wrong:** Points to coupons 77");
+    expect(md).toContain("| status | PAID \\| x |");
   });
 });

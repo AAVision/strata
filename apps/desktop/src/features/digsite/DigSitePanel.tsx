@@ -383,7 +383,7 @@ export function DigSitePanel({ sessionId }: { sessionId: string | null }) {
             </div>
           )}
         </div>
-        {report && selected && !running && <EvidencePanel report={report} hit={selected} onClose={() => setSelected(null)} />}
+        {report && selected && !running && <EvidencePanel report={report} hit={selected} sessionId={sessionId} onClose={() => setSelected(null)} />}
       </div>
     </div>
   );

@@ -113,10 +113,25 @@ impl ReadOnlyPool {
 
     /// Open a short read-only transaction (layer 3).
     pub async fn begin(&self) -> Result<ReadOnlyTxn, ConnectorError> {
+        self.begin_inner(self.limits.statement_timeout_ms()).await
+    }
+
+    /// A read-only transaction whose statements may run longer than the
+    /// session default, for deliberate full scans the user asked for (the
+    /// column spider). Clamped to 1 s – 60 min; every other layer is unchanged.
+    pub async fn begin_long(
+        &self,
+        statement_timeout: std::time::Duration,
+    ) -> Result<ReadOnlyTxn, ConnectorError> {
+        let ms = statement_timeout.as_millis().clamp(1_000, 3_600_000);
+        self.begin_inner(ms).await
+    }
+
+    async fn begin_inner(&self, statement_timeout_ms: u128) -> Result<ReadOnlyTxn, ConnectorError> {
         let mut tx = self.pool.begin_with(BEGIN_READ_ONLY).await?;
         let set_local = format!(
             "SET LOCAL statement_timeout = '{}ms'; SET LOCAL lock_timeout = '{}ms'",
-            self.limits.statement_timeout_ms(),
+            statement_timeout_ms,
             self.limits.lock_timeout_ms()
         );
         sqlx::raw_sql(AssertSqlSafe(set_local))

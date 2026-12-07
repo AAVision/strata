@@ -137,3 +137,40 @@ pub async fn seance_reveal(
         .await
         .map_err(map)
 }
+
+/// Health check of one row against its table (pg_stats) and common sense.
+#[tauri::command]
+pub async fn seance_checkup(
+    state: State<'_, AppState>,
+    session_id: String,
+    table: String,
+    pk: Vec<String>,
+) -> Result<strata_seance::doctor::CheckUp, CmdError> {
+    let s = session(&state, &session_id).await?;
+    if pk.is_empty() || pk.iter().any(|v| v.len() > 1000) {
+        return Err(CmdError::Invalid("primary-key values must be given".into()));
+    }
+    let snap = strata_profiler::discover(&s.pool, DiscoverOptions::default()).await?;
+    strata_seance::doctor::checkup(&s.pool, &snap, &table, &pk)
+        .await
+        .map_err(map)
+}
+
+/// Find rows by any value, through indexed columns only.
+#[tauri::command]
+pub async fn seance_find(
+    state: State<'_, AppState>,
+    session_id: String,
+    value: String,
+) -> Result<strata_seance::find::FindResult, CmdError> {
+    let s = session(&state, &session_id).await?;
+    if value.len() > 500 {
+        return Err(CmdError::Invalid(
+            "the value is too long (500 characters at most)".into(),
+        ));
+    }
+    let snap = strata_profiler::discover(&s.pool, DiscoverOptions::default()).await?;
+    strata_seance::find::find(&s.pool, &snap, &value)
+        .await
+        .map_err(map)
+}

@@ -3526,6 +3526,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "strata-migrate"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "proptest",
+ "regex",
+ "serde",
+ "serde_json",
+ "strata-core",
+ "strata-evidence-sources",
+ "strata-pg-connector",
+ "strata-profiler",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "strata-pg-connector"
 version = "0.1.0"
 dependencies = [

@@ -61,6 +61,9 @@ pub const ALLOWED_FUNCTIONS: &[&str] = &[
     "right",
     "translate",
     "replace",
+    // Pure text function (no side effects); the field migration helper's
+    // email rules are built from it.
+    "regexp_replace",
     "md5",
     "abs",
     "round",

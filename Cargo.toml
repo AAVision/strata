@@ -16,6 +16,7 @@ members = [
     "crates/correlate",
     "crates/eras",
     "crates/seance",
+    "crates/migrate",
     "fixtures/generator",
     "fixtures/cw-mock",
     "benches/harness",
@@ -53,6 +54,7 @@ strata-source-loki = { path = "crates/source-loki" }
 strata-source-otel = { path = "crates/source-otel" }
 strata-correlate = { path = "crates/correlate" }
 strata-seance = { path = "crates/seance" }
+strata-migrate = { path = "crates/migrate" }
 strata-fixtures = { path = "fixtures/generator" }
 
 [profile.release]

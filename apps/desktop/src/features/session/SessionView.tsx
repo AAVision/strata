@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { ChevronRight, Ghost, Layers, ShieldCheck, TableProperties, TerminalSquare, Unplug } from "lucide-react";
+import { ChevronRight, Ghost, GitMerge, Layers, ShieldCheck, TableProperties, TerminalSquare, Unplug } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,15 +10,17 @@ import { SchemaPanel } from "@/features/schema/SchemaPanel";
 import { DigSitePanel } from "@/features/digsite/DigSitePanel";
 import { GuardPanel } from "@/features/guard/GuardPanel";
 import { SeancePanel } from "@/features/seance/SeancePanel";
+import { MigrateTab } from "@/features/migrate/MigrateTab";
 import { api, type SessionView as Session } from "@/lib/api";
 
-export type SessionTab = "safety" | "schema" | "digsite" | "seance" | "guard";
+export type SessionTab = "safety" | "schema" | "digsite" | "seance" | "migrate" | "guard";
 
 export const SESSION_TABS: { value: SessionTab; label: string; icon: LucideIcon; hint: string }[] = [
   { value: "safety", label: "Safety", icon: ShieldCheck, hint: "Read-only checks and connection facts" },
   { value: "schema", label: "Schema", icon: TableProperties, hint: "Tables, keys and the relationship map" },
   { value: "digsite", label: "Dig Site", icon: Layers, hint: "Eras: when the data's shape changed" },
   { value: "seance", label: "Séance", icon: Ghost, hint: "The biography of one row" },
+  { value: "migrate", label: "Migrate", icon: GitMerge, hint: "Find every copy of a column's values and make them agree, with checked SQL" },
   { value: "guard", label: "SQL guard", icon: TerminalSquare, hint: "Check what the read-only guard accepts" },
 ];
 
@@ -44,7 +46,7 @@ export function SessionView({
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
       const t = SESSION_TABS[Number(e.key) - 1];
-      if (!/^[1-5]$/.test(e.key) || !t) return;
+      if (!/^[1-6]$/.test(e.key) || !t) return;
       e.preventDefault();
       onTab(t.value);
     };
@@ -94,6 +96,10 @@ export function SessionView({
       </TabsContent>
       <TabsContent value="seance">
         <SeancePanel sessionId={session.session_id} />
+      </TabsContent>
+      {/* Kept mounted so a half-finished migration survives switching tabs. */}
+      <TabsContent value="migrate" forceMount className="data-[state=inactive]:hidden">
+        <MigrateTab sessionId={session.session_id} />
       </TabsContent>
       <TabsContent value="guard">
         <GuardPanel />

@@ -486,6 +486,68 @@ pub async fn uuid_pk_is_v7(pool: &ReadOnlyPool, t: &Table) -> Result<Option<bool
     Ok((!ids.is_empty()).then(|| ids.iter().all(|s| uuidv7_millis(s).is_some())))
 }
 
+/// The query behind [`reveal_values`]: the most common values of one column
+/// among the rows of one axis range (`$1`/`$2` bounds, `$3` rows looked at).
+pub fn reveal_sql(schema: &str, table: &str, axis: &Axis, spec: &ColumnSpec) -> String {
+    format!(
+        "SELECT s.v, count(*)::bigint AS n FROM (SELECT {} AS v FROM {}.{} WHERE {} ORDER BY {} LIMIT $3) AS s \
+         WHERE s.v IS NOT NULL GROUP BY s.v ORDER BY n DESC LIMIT 2000",
+        value_select(spec),
+        ident(schema),
+        ident(table),
+        axis_filter(axis),
+        ident(&axis.column)
+    )
+}
+
+/// Live lookup of the real values behind value hashes (`#xxxxxxxx` labels),
+/// for display only: reads the most common values of `spec` in each axis
+/// range, hashes them with the scan's key, and returns those whose label is
+/// wanted. Nothing is stored. With a different key nothing matches.
+pub async fn reveal_values(
+    pool: &ReadOnlyPool,
+    (schema, table): (&str, &str),
+    axis: &Axis,
+    spec: &ColumnSpec,
+    ranges: &[(i64, i64)],
+    hasher: &crate::ValueHasher,
+    wanted: &[String],
+) -> Result<std::collections::HashMap<String, String>, ErasError> {
+    let mut out = std::collections::HashMap::new();
+    let sql = reveal_sql(schema, table, axis, spec);
+    for &(lo, hi) in ranges.iter().take(6) {
+        if out.len() == wanted.len() {
+            break;
+        }
+        let q = GuardedQuery::new("eras.reveal", sql.clone())?;
+        let q = match axis.kind {
+            AxisKind::Timestamp => q.bind(ts_bind(lo)).bind(ts_bind(hi)),
+            AxisKind::Uuidv7 => {
+                q.bind(uuidv7_lower_bound(lo.div_euclid(1000)))
+                    .bind(uuidv7_lower_bound(
+                        hi.div_euclid(1000) + i64::from(hi.rem_euclid(1000) != 0),
+                    ))
+            }
+            AxisKind::Serial => q.bind(lo).bind(hi),
+        }
+        .bind(5000_i64);
+        let mut tx = pool.begin().await?;
+        let rows = tx.fetch_all(&q).await?;
+        tx.finish().await?;
+        for r in rows {
+            let Ok(Some(v)) = r.try_get::<Option<String>, _>(0) else {
+                continue;
+            };
+            let t = crate::summary::truncate_chars(&v, MAX_VALUE_CHARS);
+            let label = crate::hash::label(hasher.hash(t));
+            if wanted.contains(&label) {
+                out.entry(label).or_insert_with(|| t.to_owned());
+            }
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -527,7 +589,14 @@ mod tests {
             axis(AxisKind::Serial, "id"),
         ] {
             let s = build_sql("shop", "orders", &a, &specs);
-            for sql in [&s.sample, &s.sample_batch, &s.min, &s.max, &s.histogram] {
+            let reveal: Vec<String> = specs
+                .iter()
+                .map(|c| reveal_sql("shop", "orders", &a, c))
+                .collect();
+            for sql in [&s.sample, &s.sample_batch, &s.min, &s.max, &s.histogram]
+                .into_iter()
+                .chain(reveal.iter())
+            {
                 let q =
                     GuardedQuery::new("t", sql.clone()).unwrap_or_else(|e| panic!("{sql}: {e}"));
                 q.explain().unwrap_or_else(|e| panic!("explain {sql}: {e}"));

@@ -4956,6 +4956,7 @@ dependencies = [
  "strata-evidence-sources",
  "strata-fixtures",
  "strata-incidents",
+ "strata-migrate",
  "strata-pg-connector",
  "strata-profiler",
  "strata-seance",
@@ -5025,6 +5026,20 @@ dependencies = [
  "serde",
  "serde_json",
  "strata-evidence-sources",
+]
+
+[[package]]
+name = "strata-migrate"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "regex",
+ "serde",
+ "serde_json",
+ "strata-evidence-sources",
+ "strata-pg-connector",
+ "strata-profiler",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

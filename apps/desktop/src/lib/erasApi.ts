@@ -169,6 +169,9 @@ export const erasApi = {
   html: (report: EraReport) => invoke<string>("era_report_html", { report }),
   /** Writes the HTML report to the Downloads folder; returns the path. */
   save: (report: EraReport) => invoke<string>("era_report_save", { report }),
+  /** Real values behind `#xxxxxxxx` labels, read live around a change; screen only. */
+  reveal: (input: { session_id: string; table: string; column: string; kind: string; axis: Axis; ranges: [number, number][]; labels: string[] }) =>
+    invoke<{ values: Record<string, string>; available: boolean }>("era_reveal", { input }),
   onProgress: (f: (p: ScanProgress) => void): Promise<UnlistenFn> =>
     listen<ScanProgress>("era-progress", (e) => f(e.payload)),
 };

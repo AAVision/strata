@@ -9,6 +9,7 @@ mod digsite;
 mod error;
 mod evidence;
 mod logs;
+mod migrate;
 mod seance;
 mod state;
 
@@ -35,6 +36,7 @@ pub fn run() {
             app.manage(state::AppState::new(store));
             app.manage(logs::LogsState::default());
             app.manage(digsite::DigState::default());
+            app.manage(migrate::MigState::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -55,9 +57,12 @@ pub fn run() {
             digsite::era_demo,
             digsite::era_report_html,
             digsite::era_report_save,
+            digsite::era_reveal,
             seance::seance_tables,
             seance::seance_summon,
             seance::seance_reveal,
+            seance::seance_checkup,
+            seance::seance_find,
             evidence::ev_query,
             evidence::ev_correlate,
             demo::demo_schema,
@@ -82,6 +87,23 @@ pub fn run() {
             logs::cw_follow_start,
             logs::cw_follow_poll,
             logs::cw_follow_stop,
+            migrate::mig_discover,
+            migrate::mig_cancel,
+            migrate::mig_profile,
+            migrate::mig_samples,
+            migrate::mig_selfcheck,
+            migrate::mig_suggest,
+            migrate::mig_plan,
+            migrate::mig_export,
+            migrate::mig_scripts,
+            migrate::spider_columns,
+            migrate::spider_run,
+            migrate::spider_samples,
+            migrate::spider_suggest,
+            migrate::spider_plan,
+            migrate::spider_scripts,
+            migrate::spider_export,
+            migrate::spider_report_save,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {

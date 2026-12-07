@@ -314,3 +314,71 @@ pub fn era_report_save(report: EraReport) -> Result<String, CmdError> {
         .map_err(|e| CmdError::Internal(format!("could not write {}: {e}", path.display())))?;
     Ok(path.display().to_string())
 }
+
+#[derive(Debug, Deserialize)]
+pub struct RevealInput {
+    session_id: String,
+    /// `schema.table` as in the report.
+    table: String,
+    column: String,
+    kind: strata_eras::summary::ColKind,
+    axis: strata_eras::axis::Axis,
+    /// Axis ranges to read (the windows around the change).
+    ranges: Vec<(i64, i64)>,
+    /// `#xxxxxxxx` labels from the report.
+    labels: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RevealOut {
+    /// Label → real value, for the screen only.
+    values: HashMap<String, String>,
+    /// False when the values cannot be matched (no keychain key).
+    available: bool,
+}
+
+/// Show the real values behind a change's value hashes. Reads the rows
+/// around the change live; nothing is stored.
+#[tauri::command]
+pub async fn era_reveal(
+    state: State<'_, AppState>,
+    input: RevealInput,
+) -> Result<RevealOut, CmdError> {
+    let (h, warn) = hasher();
+    if warn.is_some() {
+        return Ok(RevealOut {
+            values: HashMap::new(),
+            available: false,
+        });
+    }
+    let s = state
+        .sessions
+        .lock()
+        .await
+        .get(&input.session_id)
+        .cloned()
+        .ok_or_else(|| CmdError::NotFound("session closed".into()))?;
+    let (schema, table) = input
+        .table
+        .split_once('.')
+        .ok_or_else(|| CmdError::Invalid(format!("not a schema.table name: {}", input.table)))?;
+    let spec = strata_eras::summary::ColumnSpec {
+        name: input.column.clone(),
+        kind: input.kind,
+    };
+    let values = strata_eras::pg::reveal_values(
+        &s.pool,
+        (schema, table),
+        &input.axis,
+        &spec,
+        &input.ranges,
+        &h,
+        &input.labels,
+    )
+    .await
+    .map_err(|e| CmdError::Invalid(e.to_string()))?;
+    Ok(RevealOut {
+        values,
+        available: true,
+    })
+}

@@ -1,0 +1,26 @@
+[package]
+name = "strata-migrate"
+description = "Field migration helper: find every place a kind of value (emails first) is stored, measure how messy each is, and generate a reviewed SQL plan. Never writes to the database."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+strata-pg-connector.workspace = true
+strata-profiler.workspace = true
+strata-evidence-sources.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+regex = "1"
+blake3 = "1"
+
+[dev-dependencies]
+strata-core.workspace = true
+proptest = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

@@ -28,6 +28,7 @@ strata-source-cloudwatch = { path = "../../../crates/source-cloudwatch" }
 strata-eras = { path = "../../../crates/eras" }
 strata-seance = { path = "../../../crates/seance" }
 strata-correlate = { path = "../../../crates/correlate" }
+strata-migrate = { path = "../../../crates/migrate" }
 strata-source-files = { path = "../../../crates/source-files" }
 strata-source-loki = { path = "../../../crates/source-loki" }
 strata-source-otel = { path = "../../../crates/source-otel" }

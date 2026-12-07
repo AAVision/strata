@@ -111,9 +111,45 @@ export interface Biography {
   stats: { queries: number; millis: number; truncated: string[] };
 }
 
+export type FindingLevel = "bad" | "warn" | "info";
+
+export interface Finding {
+  level: FindingLevel;
+  column: string | null;
+  title: string;
+  detail: string;
+}
+
+export interface CheckUp {
+  found: boolean;
+  findings: Finding[];
+  columns_checked: number;
+  columns_with_stats: number;
+  notes: string[];
+  queries: number;
+}
+
+export interface FoundRow {
+  table: string;
+  column: string;
+  pk: string[];
+  is_key: boolean;
+}
+
+export interface FindResult {
+  rows: FoundRow[];
+  columns_searched: number;
+  skipped: number;
+  capped: boolean;
+}
+
 export const seanceApi = {
   tables: (sessionId: string) => invoke<SeanceTable[]>("seance_tables", { sessionId }),
   summon: (sessionId: string, table: string, pk: string[]) => invoke<Biography>("seance_summon", { sessionId, table, pk }),
   reveal: (sessionId: string, table: string, pk: string[], column: string) =>
     invoke<string | null>("seance_reveal", { sessionId, table, pk, column }),
+  /** Health check: the row against its table's statistics and common sense. */
+  checkup: (sessionId: string, table: string, pk: string[]) => invoke<CheckUp>("seance_checkup", { sessionId, table, pk }),
+  /** Rows holding this exact value in any indexed column, across all tables. */
+  find: (sessionId: string, value: string) => invoke<FindResult>("seance_find", { sessionId, value }),
 };

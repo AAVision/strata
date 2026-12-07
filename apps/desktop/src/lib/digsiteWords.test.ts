@@ -57,12 +57,36 @@ describe("digsite words", () => {
   it("names a column once when it changed in two ways", () => {
     const b = boundary({ changes: [change({}), change({ feature: "shapes" })] });
     expect(describeBoundary("orders", b)).toBe(
-      "In orders, on 2023-03-14: status started holding a different mix of values and changed format (for example a new date or id style).",
+      "In orders, on 2023-03-14: status started holding a different mix of values and changed how it is written.",
     );
   });
 
   it("simplifies skip reasons", () => {
     expect(skipPlain("no index starts with axis column created_at: sampled mode needs index range probes")).toMatch(/no index/);
     expect(skipPlain("no timestamp, uuidv7 or serial axis")).toMatch(/no column tells when/);
+  });
+});
+
+import { magnitudeWords, plainLabel, shapeExample } from "./digsiteWords";
+
+describe("values without codes", () => {
+  it("turns formats into examples", () => {
+    expect(shapeExample("Aa a")).toBe("ABCabc abc");
+    expect(shapeExample("9-9-9")).toBe("123-123-123");
+    expect(shapeExample("a@a.a")).toBe("abc@abc.abc");
+    expect(shapeExample("json:object")).toBe("JSON object");
+  });
+
+  it("shows revealed values and hides the rest without hex", () => {
+    expect(plainLabel("values", "#3fa2b1c0", { "#3fa2b1c0": "paid" }).text).toBe("paid");
+    const hidden = plainLabel("values", "#00000001", {}, 1);
+    expect(hidden.text).not.toMatch(/#|[0-9a-f]{8}/);
+    expect(plainLabel("values", "(other)").text).toBe("everything else");
+    expect(plainLabel("json_keys", "customer.#0000abcd").text).toBe("has the field customer → (a private field name)");
+  });
+
+  it("says number sizes in words", () => {
+    expect(magnitudeWords("10^3")).toBe("thousands");
+    expect(magnitudeWords("10^-2")).toBe("fractions below 1");
   });
 });

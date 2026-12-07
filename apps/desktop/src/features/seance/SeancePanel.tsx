@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { Copy, HeartPulse, ScanSearch, Stethoscope } from "lucide-react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -17,13 +18,13 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
-import { EmptyState } from "@/components/ui/page";
+import { EmptyState, Segmented } from "@/components/ui/page";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ClaimList } from "@/components/ClaimList";
 import { RowGraph } from "@/features/graph/lazy";
 import { errorMessage } from "@/lib/api";
-import { seanceApi, type Biography, type Linked } from "@/lib/seanceApi";
-import { buildStory, RELIABILITY_TEXT, rowTitle, type StoryTab, type Tone } from "@/lib/seanceStory";
+import { seanceApi, type Biography, type CheckUp, type FindResult, type Linked } from "@/lib/seanceApi";
+import { bioMarkdown, buildStory, healthHeadline, RELIABILITY_TEXT, rowFindings, rowTitle, type RowFinding, type StoryTab, type Tone } from "@/lib/seanceStory";
 import { useCommand } from "@/lib/useCommand";
 import { cn } from "@/lib/utils";
 import { LogSearch } from "./LogSearch";
@@ -33,6 +34,60 @@ const CHILD_CAP = 50;
 
 const TONE_ICON = { ok: CheckCircle2, warn: AlertTriangle, bad: XCircle, info: Info } as const;
 const TONE_CLASS: Record<Tone, string> = { ok: "text-ok", warn: "text-warn", bad: "text-bad", info: "text-muted-foreground" };
+const LEVEL_TONE = { bad: "bad", warn: "warn", info: "info" } as const;
+const LEVEL_WORD = { bad: "Looks wrong", warn: "Unusual", info: "Good to know" } as const;
+
+function FindingRow({ f, onWhy }: { f: RowFinding; onWhy?: (t: StoryTab) => void }) {
+  const Icon = TONE_ICON[LEVEL_TONE[f.level]];
+  return (
+    <li className="flex items-start gap-2.5 rounded-md border border-border/70 px-3 py-2">
+      <Icon className={cn("mt-0.5 size-4 shrink-0", TONE_CLASS[LEVEL_TONE[f.level]])} aria-hidden />
+      <div className="min-w-0 flex-1">
+        <div className="text-sm">{f.title}</div>
+        <div className="text-xs text-muted-foreground">{f.detail}</div>
+      </div>
+      <span className={cn("shrink-0 text-[10px] font-medium uppercase tracking-wide", TONE_CLASS[LEVEL_TONE[f.level]])}>{LEVEL_WORD[f.level]}</span>
+      {f.tab && onWhy && (
+        <button className="shrink-0 text-[11px] text-accent hover:underline" onClick={() => onWhy(f.tab!)}>
+          see
+        </button>
+      )}
+    </li>
+  );
+}
+
+/** Rows found by value, grouped by table. */
+function FindResults({ r, onOpen }: { r: FindResult; onOpen: (table: string, pk: string[]) => void }) {
+  const byTable = new Map<string, typeof r.rows>();
+  for (const row of r.rows) byTable.set(row.table, [...(byTable.get(row.table) ?? []), row]);
+  return (
+    <div className="mt-3 space-y-2 border-t border-border pt-3 text-xs">
+      <div className="text-muted-foreground">
+        {r.rows.length === 0 ? "No row holds exactly this value" : `${r.rows.length} row${r.rows.length === 1 ? "" : "s"} found`} in {r.columns_searched} indexed
+        column{r.columns_searched === 1 ? "" : "s"}.
+        {r.skipped > 0 && ` ${r.skipped} column(s) were skipped because searching them would read the whole table.`}
+        {r.capped && " Only the first 400 columns were searched."}
+        {r.rows.length === 0 && " The search is exact: check upper and lower case, and spaces."}
+      </div>
+      {[...byTable.entries()].map(([table, rows]) => (
+        <div key={table} className="rounded-md border border-border">
+          <div className="border-b border-border bg-muted/40 px-3 py-1.5 font-medium">{table.split(".").pop()}</div>
+          <ul>
+            {rows.map((row) => (
+              <li key={`${row.column}-${row.pk.join()}`} className="flex items-center gap-3 border-b border-border/50 px-3 py-1.5 last:border-0">
+                <span className="text-muted-foreground">{row.is_key ? "its key" : `in ${row.column}`}</span>
+                <span className="font-mono">{row.pk.join(", ")}</span>
+                <button className="ml-auto inline-flex items-center gap-1 rounded border border-border px-2 py-0.5 hover:bg-muted" onClick={() => onOpen(table, row.pk)}>
+                  Open <ArrowRight className="size-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 interface Visit {
   table: string;
@@ -69,6 +124,12 @@ export function SeancePanel({ sessionId }: { sessionId: string }) {
   const [revealed, setRevealed] = useState<Record<string, string | null>>({});
   const [tab, setTab] = useState<StoryTab>("overview");
   const [trail, setTrail] = useState<Visit[]>([]);
+  const [mode, setMode] = useState<"key" | "value">("key");
+  const [value, setValue] = useState("");
+  const [found, setFound] = useState<FindResult | null>(null);
+  const [finding, setFinding] = useState(false);
+  const [check, setCheck] = useState<{ for: string; result: CheckUp | null; error?: string } | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const current = tables.data?.find((t) => t.table === tableQuery) ?? null;
   const known = (t: string) => tables.data?.some((x) => x.table === t) ?? false;
@@ -80,11 +141,19 @@ export function SeancePanel({ sessionId }: { sessionId: string }) {
       setBusy(true);
       setError(null);
       setRevealed({});
-      if (how !== "refresh") setTab("overview");
+      if (how !== "refresh") setTab("health");
+      const key = `${v.table}:${v.pk.join()}`;
+      if (how !== "refresh") setCheck(null);
       try {
         const b = await seanceApi.summon(sessionId, v.table, v.pk);
         setBio(b);
         if (!b.found) setTab("logs");
+        if (b.found) {
+          seanceApi
+            .checkup(sessionId, v.table, v.pk)
+            .then((result) => setCheck({ for: key, result }))
+            .catch((e) => setCheck({ for: key, result: null, error: errorMessage(e) }));
+        }
         if (how === "new") setTrail((t) => [...t.filter((x) => !(x.table === v.table && x.pk.join() === v.pk.join())), v].slice(-8));
       } catch (err) {
         setError(errorMessage(err));
@@ -109,12 +178,29 @@ export function SeancePanel({ sessionId }: { sessionId: string }) {
     }
   }
 
+  async function findValue() {
+    setFinding(true);
+    setError(null);
+    setFound(null);
+    try {
+      setFound(await seanceApi.find(sessionId, value));
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setFinding(false);
+    }
+  }
+
   const back = trail.length >= 2 ? trail[trail.length - 2] : null;
   const story = bio ? buildStory(bio, CHILD_CAP) : [];
   const mentions = bio?.mentions ?? [];
   const singleKey = bio && bio.pk.length === 1 ? (bio.pk[0]?.[1] ?? null) : null;
   const parents = bio?.links.filter((l) => l.relation.endsWith("parent")) ?? [];
   const children = bio?.links.filter((l) => l.relation.endsWith("child")) ?? [];
+  const bioKey = bio ? `${bio.table}:${bio.pk.map((p) => p[1]).join()}` : "";
+  const checkup = check && check.for === bioKey ? check : null;
+  const findings = bio ? rowFindings(bio, checkup?.result ?? null) : [];
+  const headline = healthHeadline(findings);
 
   const linkRow = (l: Linked) => (
     <tr key={`${l.relation}-${l.table}-${l.key}-${l.via}`} className="border-t border-border/60">
@@ -149,21 +235,56 @@ export function SeancePanel({ sessionId }: { sessionId: string }) {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (current) void open({ table: current.table, pk: pk.slice(0, current.pk.length) }, "new");
+            if (mode === "value") {
+              if (value.trim()) void findValue();
+            } else if (current) void open({ table: current.table, pk: pk.slice(0, current.pk.length) }, "new");
           }}
           className="rounded-lg border border-border bg-card p-4"
         >
-          <div className="mb-3 flex items-center gap-2">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
             <Ghost className="size-5 text-accent" />
-            <div>
+            <div className="min-w-0 flex-1">
               <div className="font-semibold">Look up one row</div>
               <div className="text-xs text-muted-foreground">
-                See where it came from, what it is connected to, and which logs mention it. Read-only; values stay masked unless you reveal
-                them.
+                See where it came from, what it is connected to, whether anything about it looks wrong, and which logs mention it. Read-only;
+                values stay masked unless you reveal them.
               </div>
             </div>
+            <Segmented<"key" | "value">
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: "key", label: "By table and key", title: "You know the table and the row's key" },
+                { value: "value", label: <><ScanSearch className="size-3.5" /> By any value</>, title: "Paste an email, order number or id; Strata finds the rows" },
+              ]}
+            />
           </div>
-          <div className="flex flex-wrap items-end gap-3">
+          {mode === "value" && (
+            <>
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <Label htmlFor="seance-value">Value</Label>
+                  <Input
+                    id="seance-value"
+                    className="font-mono"
+                    placeholder="an email, an order number, a UUID…"
+                    value={value}
+                    onChange={(e) => setValue(e.target.value)}
+                    spellCheck={false}
+                    autoFocus
+                  />
+                </div>
+                <Button type="submit" disabled={finding || !value.trim()}>
+                  {finding ? <Loader2 className="animate-spin" /> : <Search />} Find rows
+                </Button>
+              </div>
+              <p className="mt-1.5 text-[11px] text-muted-foreground">
+                Searches every table, but only columns with an index, so it stays fast and light on the database. Exact matches only.
+              </p>
+              {found && <FindResults r={found} onOpen={(t, k) => { setMode("key"); void open({ table: t, pk: k }, "new"); }} />}
+            </>
+          )}
+          <div className={cn("flex flex-wrap items-end gap-3", mode === "value" && "hidden")}>
             <div className="space-y-1.5">
               <Label htmlFor="seance-table">Table</Label>
               <Input
@@ -264,7 +385,35 @@ export function SeancePanel({ sessionId }: { sessionId: string }) {
               <span className="ml-auto text-[11px] text-muted-foreground">
                 {bio.stats.queries} read-only queries · {bio.stats.millis} ms
               </span>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7"
+                title="Copy this row's story, health check, links and timeline as Markdown (values stay masked)"
+                onClick={() => {
+                  void navigator.clipboard.writeText(bioMarkdown(bio, findings, story)).then(() => {
+                    setCopied(true);
+                    window.setTimeout(() => setCopied(false), 1500);
+                  });
+                }}
+              >
+                <Copy /> {copied ? "Copied" : "Copy report"}
+              </Button>
             </div>
+            {bio.found && (
+              <button
+                className={cn(
+                  "mb-3 flex w-full items-center gap-2 rounded-md border px-3 py-2 text-left text-sm",
+                  !checkup ? "border-border" : headline.tone === "ok" ? "border-ok/30 bg-ok/5" : headline.tone === "bad" ? "border-bad/30 bg-bad/5" : "border-warn/30 bg-warn/5",
+                )}
+                onClick={() => setTab("health")}
+              >
+                {!checkup ? <Loader2 className="size-4 animate-spin text-muted-foreground" /> : <HeartPulse className={cn("size-4", TONE_CLASS[headline.tone])} />}
+                <span className="font-medium">Health check:</span>
+                <span>{!checkup ? "comparing this row with the rest of its table…" : headline.text}</span>
+                <span className="ml-auto text-[11px] text-accent">details</span>
+              </button>
+            )}
             <ul className="space-y-1.5">
               {story.map((l, i) => {
                 const Icon = TONE_ICON[l.tone];
@@ -292,12 +441,50 @@ export function SeancePanel({ sessionId }: { sessionId: string }) {
         {bio && (bio.found || mentions.length > 0 || singleKey) && (
           <Tabs value={tab} onValueChange={(v) => setTab(v as StoryTab)} className="flex flex-col">
             <TabsList className="border-b border-border">
+              {bio.found && (
+                <TabsTrigger value="health">
+                  Health check{checkup && findings.length > 0 ? ` (${findings.filter((f) => f.level !== "info").length})` : ""}
+                </TabsTrigger>
+              )}
               {bio.found && <TabsTrigger value="overview">Timeline</TabsTrigger>}
               {bio.found && <TabsTrigger value="connections">Connections ({bio.links.length})</TabsTrigger>}
               <TabsTrigger value="logs">Logs ({mentions.length})</TabsTrigger>
               {bio.found && <TabsTrigger value="data">Data</TabsTrigger>}
               <TabsTrigger value="details">Details</TabsTrigger>
             </TabsList>
+
+            <TabsContent value="health" className="space-y-4 pt-4">
+              <Card
+                title="Health check"
+                hint="Each field is compared with the rest of the table, using the statistics PostgreSQL keeps about every column, plus checks for broken links, impossible dates and duplicates."
+              >
+                {!checkup ? (
+                  <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Loader2 className="size-3.5 animate-spin" /> Checking…
+                  </p>
+                ) : (
+                  <>
+                    {checkup.error && <p className="mb-2 text-xs text-bad">The value checks could not run: {checkup.error}</p>}
+                    <div className={cn("mb-3 flex items-center gap-2 text-sm font-medium", TONE_CLASS[headline.tone])}>
+                      <Stethoscope className="size-4" /> {headline.text}
+                    </div>
+                    {findings.length > 0 && (
+                      <ul className="space-y-1.5">
+                        {findings.map((f, i) => (
+                          <FindingRow key={i} f={f} onWhy={setTab} />
+                        ))}
+                      </ul>
+                    )}
+                    {checkup.result && (
+                      <p className="mt-3 text-[11px] text-muted-foreground">
+                        {checkup.result.columns_checked} fields checked; {checkup.result.columns_with_stats} compared with the rest of the table.{" "}
+                        {checkup.result.notes.join(" ")}
+                      </p>
+                    )}
+                  </>
+                )}
+              </Card>
+            </TabsContent>
 
             <TabsContent value="overview" className="pt-4">
               <Card title="What happened, in order" hint="Times from the row's own columns, its linked rows, commit timestamps (if enabled) and log lines.">

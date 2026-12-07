@@ -151,7 +151,7 @@ fn top_n<K: Clone + Ord>(map: HashMap<K, u32>, n: usize) -> (Vec<(K, u32)>, u32)
     (v, other)
 }
 
-fn truncate_chars(s: &str, n: usize) -> &str {
+pub fn truncate_chars(s: &str, n: usize) -> &str {
     match s.char_indices().nth(n) {
         Some((i, _)) => &s[..i],
         None => s,

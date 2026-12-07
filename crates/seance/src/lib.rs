@@ -7,6 +7,8 @@
 //! single field on request. Nothing here writes to the local store.
 #![forbid(unsafe_code)]
 
+pub mod doctor;
+pub mod find;
 pub mod logic;
 pub mod mask;
 pub mod sql;
