@@ -153,3 +153,18 @@ select option {
     animation: none;
   }
 }
+
+/* Indeterminate progress bar (Dig Site loader, before the table count is known). */
+@keyframes strata-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(400%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-\[strata-slide_1\.2s_ease-in-out_infinite\] {
+    animation: none;
+  }
+}

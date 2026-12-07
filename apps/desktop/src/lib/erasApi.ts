@@ -136,7 +136,10 @@ export interface EraReportMeta {
   faults: number;
 }
 
+export type ScanPhase = "catalog" | "sample" | "compare" | "save";
+
 export type ScanProgress =
+  | { scan_id: string; type: "phase"; phase: ScanPhase }
   | { scan_id: string; type: "table_started"; table: string; index: number; total: number }
   | { scan_id: string; type: "windows"; table: string; done: number; total: number }
   | { scan_id: string; type: "table_done"; table: string; boundaries: number; skipped: string | null };
@@ -162,7 +165,7 @@ export const erasApi = {
   cancel: (scanId: string) => invoke<void>("era_cancel", { scanId }),
   reports: (sessionId: string) => invoke<EraReportMeta[]>("era_reports", { sessionId }),
   report: (id: string) => invoke<EraReport>("era_report", { id }),
-  demo: (sensitivity: Sensitivity, seed?: number) => invoke<EraReport>("era_demo", { sensitivity, seed }),
+  demo: (sensitivity: Sensitivity, scanId?: string, seed?: number) => invoke<EraReport>("era_demo", { sensitivity, seed, scanId }),
   html: (report: EraReport) => invoke<string>("era_report_html", { report }),
   /** Writes the HTML report to the Downloads folder; returns the path. */
   save: (report: EraReport) => invoke<string>("era_report_save", { report }),

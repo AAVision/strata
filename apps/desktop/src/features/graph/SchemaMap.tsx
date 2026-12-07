@@ -23,17 +23,49 @@ import { layoutGraph } from "./layout";
 /** Most tables a map shows at once; bigger schemas show FK-connected tables first. */
 export const MAX_MAP_TABLES = 250;
 
-type TableData = { t: Table; selected: boolean; dim: boolean; issues: number; timeCol: string | null };
+type TableData = { t: Table; selected: boolean; dim: boolean; issues: number; timeCol: string | null; w: number };
 type TableNode = Node<TableData, "table">;
+
+/**
+ * Card size for a table: wide enough for the whole name on one line (up to
+ * MAX_W), and taller when a very long name wraps. Widths are estimates for the
+ * 13 px UI font; the name may wrap but is never cut.
+ */
+const MIN_W = 200;
+const MAX_W = 380;
+const CHAR_W = 7.6;
+export function cardSize(name: string, schema: string): { w: number; h: number } {
+  const longest = Math.max(name.length, schema.length * 0.75);
+  const w = Math.round(Math.min(MAX_W, Math.max(MIN_W, 24 + longest * CHAR_W)));
+  const lines = Math.max(1, Math.ceil((name.length * CHAR_W) / (w - 22)));
+  return { w, h: 74 + (lines - 1) * 18 };
+}
+
+/** Lets a long snake_case name wrap after its underscores rather than mid-word. */
+function breakable(name: string): React.ReactNode {
+  const parts = name.split("_");
+  return parts.map((p, i) => (
+    <span key={i}>
+      {p}
+      {i < parts.length - 1 && (
+        <>
+          _<wbr />
+        </>
+      )}
+    </span>
+  ));
+}
 
 const TIME_NAMES = ["created_at", "created", "inserted_at", "date_created", "creation_date", "created_on"];
 
 function TableCard({ data }: NodeProps<TableNode>) {
-  const { t, selected, dim, issues, timeCol } = data;
+  const { t, selected, dim, issues, timeCol, w } = data;
   return (
     <div
+      style={{ width: w }}
+      title={`${t.schema}.${t.name}`}
       className={cn(
-        "w-[200px] rounded-lg border bg-card text-left shadow-sm transition-opacity",
+        "rounded-lg border bg-card text-left shadow-sm transition-opacity",
         selected ? "border-accent ring-2 ring-accent/30" : "border-border",
         dim && "opacity-35",
       )}
@@ -41,7 +73,7 @@ function TableCard({ data }: NodeProps<TableNode>) {
       <Handle type="target" position={Position.Left} className="!size-2 !border-0 !bg-border" />
       <div className="border-b border-border px-2.5 py-1.5">
         <div className="truncate text-[10px] text-muted-foreground">{t.schema}</div>
-        <div className="truncate font-medium">{t.name}</div>
+        <div className="font-medium leading-snug [overflow-wrap:anywhere]">{breakable(t.name)}</div>
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2.5 py-1.5 text-[10px] text-muted-foreground">
         <span>{formatRows(t.row_estimate)} rows</span>
@@ -136,9 +168,9 @@ export function SchemaMap({
       const issues = t.foreign_keys.filter((f) => !f.validated || !f.has_supporting_index).length;
       const timeCol = t.columns.find((c) => TIME_NAMES.includes(c.name) && c.data_type.startsWith("timestamp"))?.name ?? null;
       const dim = (q !== "" && !k.toLowerCase().includes(q)) || (selected !== null && neighbours.size > 0 && !neighbours.has(k));
-      return { id: k, type: "table", position: { x: 0, y: 0 }, data: { t, selected: selected === k, dim, issues, timeCol } };
+      return { id: k, type: "table", position: { x: 0, y: 0 }, data: { t, selected: selected === k, dim, issues, timeCol, w: cardSize(t.name, t.schema).w } };
     });
-    return { nodes: layoutGraph(nodes, edges, { direction: "LR", size: () => ({ w: 200, h: 74 }), rankSep: 110 }), edges, hidden };
+    return { nodes: layoutGraph(nodes, edges, { direction: "LR", size: (n) => cardSize(n.data.t.name, n.data.t.schema), rankSep: 110 }), edges, hidden };
   }, [tables, selected, filter, onlyLinked]);
 
   return (

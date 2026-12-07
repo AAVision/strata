@@ -12,7 +12,7 @@ import { useCommand } from "@/lib/useCommand";
 import { cn, formatBytes, formatRows, matchesFilter } from "@/lib/utils";
 import { useVirtualRows } from "@/lib/virtual";
 
-const ROW_H = 30;
+const ROW_H = 40;
 
 type ViewMode = "list" | "map";
 
@@ -166,7 +166,7 @@ export function SchemaPanel({ load: run }: { load: () => Promise<SchemaView> }) 
 
   return (
     <div className="flex h-full min-h-0">
-      <aside className="flex w-80 shrink-0 flex-col border-r border-border">
+      <ResizablePanel storageKey="schema-list" side="left" initial={340} min={240} max={720} className="flex flex-col border-r border-border">
         <div className="space-y-2 border-b border-border p-3">
           {toggle}
           <div className="relative">
@@ -205,17 +205,18 @@ export function SchemaPanel({ load: run }: { load: () => Promise<SchemaView> }) 
                       aria-selected={t.oid === selected}
                       onClick={() => setPicked(t.oid)}
                       style={{ height: ROW_H }}
+                      title={`${t.schema}.${t.name}`}
                       className={cn(
-                        "flex w-full items-center gap-2 px-3 text-left",
+                        "flex w-full flex-col justify-center px-3 text-left",
                         t.oid === selected ? "bg-accent/12" : "hover:bg-muted",
                       )}
                     >
-                      <span className="min-w-0 flex-1 truncate font-mono text-xs">
-                        <span className="text-muted-foreground">{t.schema}.</span>
-                        {t.name}
+                      <span className="flex items-center gap-2 text-[10px] leading-tight text-muted-foreground">
+                        <span className="min-w-0 flex-1 truncate">{t.schema}</span>
+                        {unindexed > 0 && <span className="size-1.5 shrink-0 rounded-full bg-warn" title={`${unindexed} FK without index`} />}
+                        <span className="shrink-0 tabular-nums">{formatRows(t.row_estimate)} rows</span>
                       </span>
-                      {unindexed > 0 && <span className="size-1.5 rounded-full bg-warn" title={`${unindexed} FK without index`} />}
-                      <span className="w-20 text-right text-[11px] tabular-nums text-muted-foreground">{formatRows(t.row_estimate)}</span>
+                      <TableName name={t.name} className="font-mono text-xs leading-tight" />
                     </button>
                   );
                 })}
@@ -223,7 +224,7 @@ export function SchemaPanel({ load: run }: { load: () => Promise<SchemaView> }) 
             </div>
           )}
         </div>
-      </aside>
+      </ResizablePanel>
       <section className="min-w-0 flex-1 overflow-auto">
         {current ? <TableDetail table={current} /> : <p className="p-6 text-muted-foreground">Select a table.</p>}
         {current && (
@@ -237,12 +238,28 @@ export function SchemaPanel({ load: run }: { load: () => Promise<SchemaView> }) 
   );
 }
 
+/**
+ * A table name that never hides its ending: when it is too long for the row,
+ * the middle is cut ("customer_subscr…_history_2024"), since names that share
+ * a prefix usually differ at the end.
+ */
+export function TableName({ name, className }: { name: string; className?: string }) {
+  const tail = name.length > 18 ? name.slice(-10) : "";
+  const head = tail ? name.slice(0, -10) : name;
+  return (
+    <span className={cn("flex min-w-0", className)}>
+      <span className="truncate">{head}</span>
+      {tail && <span className="shrink-0 whitespace-pre">{tail}</span>}
+    </span>
+  );
+}
+
 function TableDetail({ table: t }: { table: Table }) {
   return (
     <div className="p-6">
       <div className="mb-1 flex items-center gap-2">
         <TableProperties className="size-4 text-accent" />
-        <h2 className="font-mono text-base font-semibold">
+        <h2 className="min-w-0 font-mono text-base font-semibold [overflow-wrap:anywhere]">
           <span className="text-muted-foreground">{t.schema}.</span>
           {t.name}
         </h2>

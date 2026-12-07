@@ -99,6 +99,8 @@ pub struct DbScan {
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ScanEvent {
+    /// The scan moved to a new stage (shown as steps in the UI).
+    Phase { phase: ScanPhase },
     TableStarted {
         table: String,
         index: usize,
@@ -114,6 +116,17 @@ pub enum ScanEvent {
         boundaries: usize,
         skipped: Option<String>,
     },
+}
+
+/// Stages of a scan, in order. `Catalog` and `Save` are emitted by the caller
+/// (catalog discovery and report storage happen outside this crate).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScanPhase {
+    Catalog,
+    Sample,
+    Compare,
+    Save,
 }
 
 /// Scan tables of a catalog snapshot and build a report.
@@ -134,6 +147,9 @@ pub async fn scan_database(
     // Tables are scanned PARALLEL_TABLES at a time (the default pool has two
     // connections); results keep the catalog order.
     let total = selected.len();
+    on_event(ScanEvent::Phase {
+        phase: ScanPhase::Sample,
+    });
     // Boxed with an explicit `Send` type: an `async move` closure here trips
     // rustc's higher-ranked lifetime inference when the caller needs `Send`.
     type TableFut<'a> = std::pin::Pin<
@@ -158,6 +174,9 @@ pub async fn scan_database(
         .await
         .into_iter()
         .collect::<Result<_, _>>()?;
+    on_event(ScanEvent::Phase {
+        phase: ScanPhase::Compare,
+    });
     Ok(finish_report(
         opts.source_label.clone(),
         opts.scan.clone(),
@@ -287,16 +306,60 @@ pub async fn scan_fixture(
     opts: &ScanOptions,
     hasher: &ValueHasher,
 ) -> Result<EraReport, ErasError> {
+    scan_fixture_with_events(tables, opts, hasher, &|_| {}).await
+}
+
+/// [`scan_fixture`] with the same progress events as a database scan.
+pub async fn scan_fixture_with_events(
+    tables: &mut [fixture::FixtureTable],
+    opts: &ScanOptions,
+    hasher: &ValueHasher,
+    on_event: &(dyn Fn(ScanEvent) + Send + Sync),
+) -> Result<EraReport, ErasError> {
+    let total = tables.len();
+    on_event(ScanEvent::Phase {
+        phase: ScanPhase::Sample,
+    });
     let mut out = Vec::new();
-    for t in tables.iter_mut() {
+    for (i, t) in tables.iter_mut().enumerate() {
+        on_event(ScanEvent::TableStarted {
+            table: t.name.clone(),
+            index: i,
+            total,
+        });
+        let name = t.name.clone();
+        let progress = |done: usize, total: usize| {
+            on_event(ScanEvent::Windows {
+                table: name.clone(),
+                done,
+                total,
+            });
+        };
         let te = match &t.axis {
             Err(no) => TableEras::skipped(&t.name, None, no.reason.clone()),
             Ok(ax) => {
-                scan::scan_table(&t.name, ax, &mut t.source, opts, hasher, None, None).await?
+                scan::scan_table(
+                    &t.name,
+                    ax,
+                    &mut t.source,
+                    opts,
+                    hasher,
+                    None,
+                    Some(&progress),
+                )
+                .await?
             }
         };
+        on_event(ScanEvent::TableDone {
+            table: te.table.clone(),
+            boundaries: te.boundaries.len(),
+            skipped: te.skipped.clone(),
+        });
         out.push(te);
     }
+    on_event(ScanEvent::Phase {
+        phase: ScanPhase::Compare,
+    });
     Ok(finish_report(
         "offline fixture (in-memory, no database)".into(),
         opts.clone(),

@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Download, FlaskConical, History, Layers, Loader2, Play, Search, Square } from "lucide-react";
+import { ChevronRight, Download, FlaskConical, History, Layers, Play, Search, Square } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/page";
 import { errorMessage } from "@/lib/api";
+import { BAND_PLAIN, describeBoundary, SENS_PLAIN, shortTable } from "@/lib/digsiteWords";
 import { erasApi, type Boundary, type EraReport, type EraReportMeta, type ScanProgress, type Sensitivity } from "@/lib/erasApi";
+import { applyEvent, initialScan, type ScanState } from "@/lib/scanProgress";
 import type { Hit } from "@/lib/strata";
 import { cn } from "@/lib/utils";
 import { EvidencePanel } from "./EvidencePanel";
+import { HowToRead } from "./HowToRead";
+import { ScanLoader } from "./ScanLoader";
 import { StrataCanvas } from "./StrataCanvas";
 
 const SENS: { v: Sensitivity; label: string; hint: string }[] = [
@@ -19,17 +23,13 @@ const SENS: { v: Sensitivity; label: string; hint: string }[] = [
 
 type Show = "changed" | "all" | "skipped";
 
-interface Progress {
-  table: string;
-  tablesDone: number;
-  tablesTotal: number;
-  windows: string | null;
-}
-
-function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: string; tone?: "warn" | "ok" }) {
+function Stat({ label, value, sub, tone, help }: { label: string; value: React.ReactNode; sub?: string; tone?: "warn" | "ok"; help?: string }) {
   return (
-    <div className="min-w-36 flex-1 rounded-lg border border-border bg-card px-3 py-2">
-      <div className="text-[11px] text-muted-foreground">{label}</div>
+    <div className="min-w-36 flex-1 rounded-lg border border-border bg-card px-3 py-2" title={help}>
+      <div className="text-[11px] text-muted-foreground">
+        {label}
+        {help && <span className="ml-1 cursor-help rounded-full border border-border px-1 text-[9px]">?</span>}
+      </div>
       <div className={cn("text-xl font-semibold tabular-nums", tone === "warn" && "text-warn", tone === "ok" && "text-ok")}>{value}</div>
       {sub && <div className="truncate text-[10px] text-muted-foreground">{sub}</div>}
     </div>
@@ -45,14 +45,15 @@ export function DigSitePanel({ sessionId }: { sessionId: string | null }) {
   const [sens, setSens] = useState<Sensitivity>("conservative");
   const [report, setReport] = useState<EraReport | null>(null);
   const [running, setRunning] = useState<string | null>(null);
-  const [progress, setProgress] = useState<Progress | null>(null);
+  const [progress, setProgress] = useState<ScanState>(initialScan);
+  const [startedAt, setStartedAt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Hit | null>(null);
   const [history, setHistory] = useState<EraReportMeta[]>([]);
   const [show, setShow] = useState<Show>("changed");
   const [query, setQuery] = useState("");
   const runningRef = useRef<string | null>(null);
-  const progressRef = useRef<Progress | null>(null);
+  const progressRef = useRef<ScanState>(initialScan());
 
   // Progress arrives once per window of every table: keep it in a ref and
   // render at most 5 times a second (re-rendering per event made scans lag).
@@ -60,15 +61,12 @@ export function DigSitePanel({ sessionId }: { sessionId: string | null }) {
     let un: (() => void) | undefined;
     let alive = true;
     const tick = window.setInterval(() => {
-      if (runningRef.current) setProgress(progressRef.current ? { ...progressRef.current } : null);
+      if (runningRef.current) setProgress(progressRef.current);
     }, 200);
     erasApi
       .onProgress((p: ScanProgress) => {
         if (p.scan_id !== runningRef.current) return;
-        const cur = progressRef.current ?? { table: "", tablesDone: 0, tablesTotal: 0, windows: null };
-        if (p.type === "table_started") progressRef.current = { ...cur, table: p.table, tablesTotal: p.total, windows: null };
-        else if (p.type === "windows") progressRef.current = { ...cur, table: p.table, windows: `${p.done}/${p.total} windows` };
-        else progressRef.current = { ...cur, tablesDone: cur.tablesDone + 1 };
+        progressRef.current = applyEvent(progressRef.current, p);
       })
       .then((f) => {
         if (alive) un = f;
@@ -104,11 +102,12 @@ export function DigSitePanel({ sessionId }: { sessionId: string | null }) {
     setError(null);
     const id = `scan-${Date.now()}`;
     runningRef.current = id;
-    progressRef.current = null;
+    progressRef.current = initialScan();
+    setProgress(progressRef.current);
+    setStartedAt(Date.now());
     setRunning(id);
-    setProgress(null);
     try {
-      show_(sessionId ? await erasApi.scan({ session_id: sessionId, scan_id: id, tables: [], sensitivity: sens }) : await erasApi.demo(sens));
+      show_(sessionId ? await erasApi.scan({ session_id: sessionId, scan_id: id, tables: [], sensitivity: sens }) : await erasApi.demo(sens, id));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -157,7 +156,6 @@ export function DigSitePanel({ sessionId }: { sessionId: string | null }) {
   }, [report, show, query]);
 
   const demo = sessionId === null;
-  const pct = progress && progress.tablesTotal > 0 ? Math.round((progress.tablesDone / progress.tablesTotal) * 100) : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -175,7 +173,7 @@ export function DigSitePanel({ sessionId }: { sessionId: string | null }) {
             </Badge>
           )}
         </div>
-        <label className="flex items-center gap-2 text-xs">
+        <label className="flex items-center gap-2 text-xs" title={SENS_PLAIN[sens]}>
           <span className="text-muted-foreground">Report</span>
           <select
             className="h-8 rounded-md border border-border bg-card px-2 text-xs"
@@ -189,6 +187,7 @@ export function DigSitePanel({ sessionId }: { sessionId: string | null }) {
               </option>
             ))}
           </select>
+          <span className="hidden max-w-64 text-[11px] leading-tight text-muted-foreground 2xl:inline">{SENS_PLAIN[sens]}</span>
         </label>
         {running ? (
           <Button size="sm" variant="outline" onClick={() => void erasApi.cancel(running)} disabled={demo}>
@@ -231,30 +230,12 @@ export function DigSitePanel({ sessionId }: { sessionId: string | null }) {
         )}
       </div>
 
-      {running && (
-        <div className="border-b border-border px-4 py-2 text-xs">
-          <div className="mb-1 flex items-center gap-2 text-muted-foreground">
-            <Loader2 className="size-3.5 animate-spin" />
-            {progress?.table ? (
-              <span>
-                {progress.tablesDone}/{progress.tablesTotal} tables · now <span className="font-mono text-foreground">{progress.table}</span>
-                {progress.windows && ` (${progress.windows})`}
-              </span>
-            ) : (
-              <span>{demo ? "Generating and scanning synthetic tables…" : "Reading the catalog…"}</span>
-            )}
-            {pct !== null && <span className="ml-auto tabular-nums">{pct}%</span>}
-          </div>
-          <div className="h-1 overflow-hidden rounded bg-muted">
-            <div className={cn("h-full bg-accent transition-[width] duration-200", pct === null && "w-1/3 animate-pulse")} style={pct !== null ? { width: `${pct}%` } : undefined} />
-          </div>
-        </div>
-      )}
-
       {error && <div className="border-b border-bad/30 bg-bad/5 px-4 py-2 text-xs text-bad">{error}</div>}
 
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1 overflow-auto p-4">
+          {running && <ScanLoader state={progress} startedAt={startedAt} demo={demo} onCancel={demo ? undefined : () => void erasApi.cancel(running)} />}
+
           {!report && !running && (
             <div className="mx-auto mt-10 max-w-lg text-center">
               <div className="mx-auto mb-4 flex h-28 w-16 flex-col overflow-hidden rounded-md border border-dashed border-border">
@@ -262,11 +243,29 @@ export function DigSitePanel({ sessionId }: { sessionId: string | null }) {
                   <div key={i} className="flex-1 border-b border-dashed border-border last:border-b-0" />
                 ))}
               </div>
-              <div className="mb-1 font-medium">No scan yet</div>
+              <div className="mb-1 font-medium">When did your data change shape?</div>
               <p className="text-muted-foreground">
+                Tables keep the habits of the code that wrote them. When the code changes, new rows start to look different: a new
+                status value, a column that starts being filled, a new id format. The Dig Site finds those moments.
+              </p>
+              <ol className="mx-auto mt-4 max-w-sm space-y-1.5 text-left text-xs">
+                {[
+                  ["Read the schema", "find each table's created-at column"],
+                  ["Sample each table", "read a few rows from every stretch of its timeline"],
+                  ["Compare over time", "mark where columns started to look different"],
+                ].map(([t, d], i) => (
+                  <li key={t} className="flex gap-2">
+                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-accent/15 text-[10px] font-semibold text-accent">{i + 1}</span>
+                    <span>
+                      <span className="font-medium">{t}</span> <span className="text-muted-foreground">— {d}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-3 text-[11px] text-muted-foreground">
                 {demo
-                  ? "The demo generates synthetic tables in memory and runs the same engine on them. No database is touched."
-                  : "A scan samples each table along its creation-time column (read-only, a few batched queries per table) and shows where the data's conventions changed: a new status value, a column that started being filled, a format switch."}
+                  ? "This demo runs on synthetic tables generated in memory. No database is touched."
+                  : "Read-only, a few batched queries per table. Row values never leave the database; only counts and hashes are kept."}
               </p>
               <Button className="mt-4" onClick={() => void run()}>
                 {demo ? <FlaskConical /> : <Play />} {demo ? "Run demo scan" : "Scan all tables"}
@@ -274,33 +273,59 @@ export function DigSitePanel({ sessionId }: { sessionId: string | null }) {
             </div>
           )}
 
-          {report && stats && view && (
+          {report && stats && view && !running && (
             <div className="space-y-4">
+              <HowToRead />
               <div className="flex flex-wrap gap-2">
-                <Stat label="Tables scanned" value={stats.scanned} sub={stats.skipped ? `${stats.skipped} skipped (no usable time column)` : report.source} />
-                <Stat label="Tables that changed" value={stats.changed} tone={stats.changed ? "warn" : "ok"} />
-                <Stat label="Change points" value={stats.boundaries} sub={`report: ${SENS.find((s) => s.v === report.options.params.sensitivity)?.label.toLowerCase() ?? report.options.params.sensitivity}`} />
-                <Stat label="Changes across tables" value={stats.faults} sub="at the same time in several tables" tone={stats.faults ? "warn" : undefined} />
+                <Stat
+                  label="Tables scanned"
+                  value={stats.scanned}
+                  sub={stats.skipped ? `${stats.skipped} skipped (no usable time column)` : report.source}
+                  help="Tables Strata could place on a timeline. A table needs a column saying when each row was created."
+                />
+                <Stat
+                  label="Tables that changed"
+                  value={stats.changed}
+                  tone={stats.changed ? "warn" : "ok"}
+                  sub={stats.changed ? "rows look different over time" : "every table looks the same over time"}
+                  help="Tables with at least one change point: their newer rows look different from their older rows."
+                />
+                <Stat
+                  label="Change points"
+                  value={stats.boundaries}
+                  sub={`setting: ${SENS.find((s) => s.v === report.options.params.sensitivity)?.label.toLowerCase() ?? report.options.params.sensitivity}`}
+                  help="Moments where one or more columns started to look different and stayed that way."
+                />
+                <Stat
+                  label="Shared changes"
+                  value={stats.faults}
+                  sub="same moment, several tables"
+                  tone={stats.faults ? "warn" : undefined}
+                  help="Change points in several tables at the same time, more often than chance would give. Often one release or migration."
+                />
               </div>
 
               {stats.biggest.length > 0 && (
                 <div className="rounded-lg border border-border bg-card p-3">
-                  <div className="mb-2 text-xs font-semibold">Biggest changes</div>
-                  <ul className="grid gap-1 md:grid-cols-2">
+                  <div className="mb-0.5 text-xs font-semibold">Start here: the clearest changes</div>
+                  <div className="mb-2 text-[11px] text-muted-foreground">Sorted by how sure Strata is. Click one to see the before and after.</div>
+                  <ul className="space-y-1">
                     {stats.biggest.map(({ t, b }) => (
                       <li key={`${t}-${b.id}`}>
                         <button
                           className={cn(
-                            "flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-muted",
-                            selected?.kind === "boundary" && selected.table === t && selected.id === b.id && "bg-accent/12",
+                            "flex w-full items-start gap-2 rounded-md border border-transparent px-2 py-1.5 text-left text-xs hover:border-border hover:bg-muted",
+                            selected?.kind === "boundary" && selected.table === t && selected.id === b.id && "border-accent/40 bg-accent/10",
                           )}
                           onClick={() => setSelected({ kind: "boundary", table: t, id: b.id })}
+                          title={t}
                         >
-                          <span className="font-mono font-medium">{t.split(".").pop()}</span>
-                          <span className="text-muted-foreground">{b.lo_label.slice(0, 10)}</span>
-                          <span className="min-w-0 flex-1 truncate">{b.columns.slice(0, 3).join(", ")}</span>
-                          <Badge tone={b.band === "high" ? "ok" : b.band === "medium" ? "neutral" : "warn"}>{b.band}</Badge>
-                          <ChevronRight className="size-3 text-muted-foreground" />
+                          <span className="mt-0.5 shrink-0 rounded bg-muted px-1.5 py-px font-mono text-[11px] font-medium">{shortTable(t)}</span>
+                          <span className="min-w-0 flex-1">{describeBoundary(t, b)}</span>
+                          <Badge tone={b.band === "high" ? "ok" : b.band === "medium" ? "neutral" : "warn"} title={BAND_PLAIN[b.band].hint} className="shrink-0 whitespace-nowrap normal-case tracking-normal">
+                            {BAND_PLAIN[b.band].label}
+                          </Badge>
+                          <ChevronRight className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
                         </button>
                       </li>
                     ))}
@@ -334,7 +359,7 @@ export function DigSitePanel({ sessionId }: { sessionId: string | null }) {
                     <span className="inline-block size-2 rounded-full bg-observed" /> one-off oddity
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="inline-block h-2.5 w-3 bg-inferred/40" /> across tables
+                    <span className="inline-block h-2.5 w-3 bg-inferred/40" /> shared change
                   </span>
                 </div>
               </div>
@@ -358,7 +383,7 @@ export function DigSitePanel({ sessionId }: { sessionId: string | null }) {
             </div>
           )}
         </div>
-        {report && selected && <EvidencePanel report={report} hit={selected} onClose={() => setSelected(null)} />}
+        {report && selected && !running && <EvidencePanel report={report} hit={selected} onClose={() => setSelected(null)} />}
       </div>
     </div>
   );

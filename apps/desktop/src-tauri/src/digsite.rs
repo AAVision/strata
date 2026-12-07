@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 use strata_eras::{
-    DbScan, DetectParams, EraReport, ScanEvent, ScanOptions, Sensitivity, ValueHasher,
+    DbScan, DetectParams, EraReport, ScanEvent, ScanOptions, ScanPhase, Sensitivity, ValueHasher,
 };
 use strata_pg_connector::explain::CostPolicy;
 use strata_profiler::DiscoverOptions;
@@ -94,7 +94,17 @@ pub async fn era_scan(
         .await
         .insert(input.scan_id.clone(), cancel.clone());
 
+    let emit_phase = |phase: ScanPhase| {
+        let _ = app.emit(
+            "era-progress",
+            Progress {
+                scan_id: input.scan_id.clone(),
+                event: ScanEvent::Phase { phase },
+            },
+        );
+    };
     let result = async {
+        emit_phase(ScanPhase::Catalog);
         let snap = strata_profiler::discover(&s.pool, DiscoverOptions::default()).await?;
         let opts = DbScan {
             scan: ScanOptions {
@@ -132,6 +142,7 @@ pub async fn era_scan(
             report.caveats.push(n);
         }
         if let Some(conn) = s.connection_id.clone() {
+            emit_phase(ScanPhase::Save);
             let meta = EraReportMeta {
                 id: blake3::hash(format!("{conn}{}", report.generated_at).as_bytes()).to_hex()
                     [..16]
@@ -217,9 +228,28 @@ pub async fn era_report(state: State<'_, AppState>, id: String) -> Result<EraRep
 /// Synthetic demo: the fixture generator's XS data in memory, no database.
 /// Labels are kept (the values are synthetic) and the report is never saved.
 #[tauri::command]
-pub async fn era_demo(sensitivity: Sens, seed: Option<u64>) -> Result<EraReport, CmdError> {
+pub async fn era_demo(
+    app: AppHandle,
+    sensitivity: Sens,
+    seed: Option<u64>,
+    scan_id: Option<String>,
+) -> Result<EraReport, CmdError> {
     let seed = seed.unwrap_or(42);
     let handle = tauri::async_runtime::spawn(async move {
+        let emit = move |event: ScanEvent| {
+            if let Some(id) = &scan_id {
+                let _ = app.emit(
+                    "era-progress",
+                    Progress {
+                        scan_id: id.clone(),
+                        event,
+                    },
+                );
+            }
+        };
+        emit(ScanEvent::Phase {
+            phase: ScanPhase::Catalog,
+        });
         let (mut tables, _) =
             strata_eras::fixture::generate(seed, strata_fixtures::generate::Size::Xs)
                 .map_err(CmdError::Invalid)?;
@@ -228,9 +258,14 @@ pub async fn era_demo(sensitivity: Sens, seed: Option<u64>) -> Result<EraReport,
             keep_labels: true,
             ..ScanOptions::default()
         };
-        let mut r = strata_eras::scan_fixture(&mut tables, &opts, &ValueHasher::ephemeral())
-            .await
-            .map_err(|e| CmdError::Invalid(e.to_string()))?;
+        let mut r = strata_eras::scan_fixture_with_events(
+            &mut tables,
+            &opts,
+            &ValueHasher::ephemeral(),
+            &emit,
+        )
+        .await
+        .map_err(|e| CmdError::Invalid(e.to_string()))?;
         r.source =
             format!("synthetic demo (fixture generator seed {seed}, in memory, no database)");
         r.caveats.insert(
