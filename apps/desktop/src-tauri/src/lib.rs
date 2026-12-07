@@ -54,6 +54,7 @@ pub fn run() {
             digsite::era_report,
             digsite::era_demo,
             digsite::era_report_html,
+            digsite::era_report_save,
             seance::seance_tables,
             seance::seance_summon,
             seance::seance_reveal,

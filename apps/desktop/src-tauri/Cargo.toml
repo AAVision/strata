@@ -45,6 +45,7 @@ thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tauri-plugin-notification = "2"
+directories = "6"
 
 [lints.rust]
 unsafe_code = "forbid"

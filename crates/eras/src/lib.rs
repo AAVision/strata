@@ -19,6 +19,7 @@ pub mod mem;
 pub mod pg;
 pub mod report;
 pub mod scan;
+mod serde_u64;
 pub mod shape;
 pub mod stats;
 pub mod summary;

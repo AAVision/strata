@@ -183,6 +183,10 @@ What to expect: 9 era-detectable defects (D1–D9; D10 partial writes and D11 or
 
 Please send me: both markdown files, and the stderr timing lines.
 
+**Dig Site screen (2026-12-07).** After a scan: four summary cards (tables scanned, tables that changed, change points, changes across tables) and a clickable **Biggest changes** list. By default the strata show only tables that changed; **All**, **Skipped** and the search box filter further. Moving the mouse over the strata should feel instant: the strata are not redrawn on hover (the grey "draw … over N redraws" counter under the overview should not climb while you move the mouse). **Export** saves `strata-eras-<date>.html` to your Downloads folder and the notification shows the path (it used to fail with "invalid type: floating point … expected u64").
+
+**CloudWatch favorites.** In a CloudWatch source, hover a log group and click its ☆; favorites are listed first under **Favorites** and **select favorites** ticks them all. They are kept per source on this computer (group names and sizes only). The same list appears in Séance's **Search CloudWatch**.
+
 **Scan speed (2026-12-07 change).** Sampling is now batched: about 8 queries per table where there were about 2,050, and two tables are scanned at once. Results should be identical. To compare, note the time of a scan of the same database before and after updating. Each table's notes end with `N queries`, which should now be tens, not thousands. If a table's notes say "batched sampling was refused", tell me the reason shown: that table fell back to the old (slow) path.
 
 ### 4.4a Séance (Phase 4): the biography of one row

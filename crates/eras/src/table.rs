@@ -55,11 +55,16 @@ pub struct RefineBasis {
     pub column_index: usize,
     pub feature: Feature,
     /// Pivot category (largest share change) for aggregate classification.
+    /// A 64-bit hash: serialized as a string, because JavaScript numbers are
+    /// exact only to 2^53 (the desktop UI sends reports back for export).
+    #[serde(with = "crate::serde_u64")]
     pub category: u64,
     pub share_before: f64,
     pub share_after: f64,
     /// Categories seen only before (none after, ≥ 1% before) and only after.
+    #[serde(with = "crate::serde_u64::vec")]
     pub before_only: Vec<u64>,
+    #[serde(with = "crate::serde_u64::vec")]
     pub after_only: Vec<u64>,
     /// Fraction of non-null rows carrying a before-only / after-only category.
     pub before_only_rate: f64,

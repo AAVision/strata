@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Loader2, Search } from "lucide-react";
+import { Loader2, Search, Star } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/api";
 import { logsApi, type LogGroupInfo } from "@/lib/logsApi";
@@ -11,9 +11,35 @@ interface Props {
   onChange: (groups: LogGroupInfo[]) => void;
 }
 
-/** Searchable list of log groups (server-side substring search). */
+const favKey = (source: string) => `strata.cw.favorites.${source}`;
+
+/** Favourite log groups of a source (names and sizes only), kept on this computer. */
+function loadFavs(source: string): LogGroupInfo[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(favKey(source)) ?? "[]") as unknown;
+    return Array.isArray(v) ? (v as LogGroupInfo[]).filter((g) => typeof g?.name === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Searchable list of log groups (server-side substring search); favourites first. */
 export function GroupPicker({ source, selected, onChange }: Props) {
   const [pattern, setPattern] = useState("");
+  const [favs, setFavsState] = useState<{ source: string; list: LogGroupInfo[] }>(() => ({ source, list: loadFavs(source) }));
+  // Re-read when the source changes (derived during render, no effect needed).
+  const favList = favs.source === source ? favs.list : loadFavs(source);
+  if (favs.source !== source) setFavsState({ source, list: favList });
+  const setFavs = (list: LogGroupInfo[]) => {
+    setFavsState({ source, list });
+    try {
+      localStorage.setItem(favKey(source), JSON.stringify(list));
+    } catch {
+      /* storage unavailable */
+    }
+  };
+  const isFav = (g: LogGroupInfo) => favList.some((f) => f.name === g.name);
+  const toggleFav = (g: LogGroupInfo) => setFavs(isFav(g) ? favList.filter((f) => f.name !== g.name) : [...favList, g]);
   const [state, setState] = useState<{ key: string; groups: LogGroupInfo[]; truncated: boolean; error: string | null } | null>(null);
   const key = `${source}|${pattern}`;
 
@@ -47,11 +73,22 @@ export function GroupPicker({ source, selected, onChange }: Props) {
           <span>
             {selected.length} selected{selected.length >= 20 && " (max 20)"}
           </span>
-          {selected.length > 0 && (
-            <button className="hover:text-foreground" onClick={() => onChange([])}>
-              clear
-            </button>
-          )}
+          <span className="flex gap-3">
+            {favList.length > 0 && (
+              <button
+                className="inline-flex items-center gap-1 hover:text-foreground"
+                title="Select every favourite log group"
+                onClick={() => onChange([...selected.filter((s) => !isFav(s)), ...favList].slice(0, 20))}
+              >
+                <Star className="size-3 fill-current text-warn" /> select favorites
+              </button>
+            )}
+            {selected.length > 0 && (
+              <button className="hover:text-foreground" onClick={() => onChange([])}>
+                clear
+              </button>
+            )}
+          </span>
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
@@ -61,17 +98,18 @@ export function GroupPicker({ source, selected, onChange }: Props) {
           </div>
         )}
         {!loading && state?.error && <p className="p-3 text-xs text-bad">{state.error}</p>}
-        {!loading && state && !state.error && state.groups.length === 0 && (
+        {!loading && state && !state.error && state.groups.length === 0 && favList.length === 0 && (
           <p className="p-3 text-muted-foreground">No log groups match.</p>
         )}
-        {!loading &&
-          state?.groups.map((g) => (
-            <label
-              key={g.name}
-              className={cn("flex cursor-pointer items-start gap-2 px-3 py-1.5 hover:bg-muted", isSel(g) && "bg-accent/10")}
-            >
-              <input type="checkbox" className="mt-0.5" checked={isSel(g)} onChange={() => toggle(g)} />
-              <span className="min-w-0 flex-1">
+        {!loading && state && !state.error && (() => {
+          const q = pattern.trim().toLowerCase();
+          const fresh = new Map(state.groups.map((g) => [g.name, g]));
+          const favRows = favList.filter((f) => !q || f.name.toLowerCase().includes(q)).map((f) => fresh.get(f.name) ?? f);
+          const rest = state.groups.filter((g) => !isFav(g));
+          const row = (g: LogGroupInfo) => (
+            <div key={g.name} className={cn("group flex items-start gap-2 px-3 py-1.5 hover:bg-muted", isSel(g) && "bg-accent/10")}>
+              <input type="checkbox" className="mt-0.5 cursor-pointer" checked={isSel(g)} onChange={() => toggle(g)} aria-label={`Select ${g.name}`} />
+              <button className="min-w-0 flex-1 text-left" onClick={() => toggle(g)}>
                 <span className="block truncate font-mono text-xs" title={g.name}>
                   {g.name}
                 </span>
@@ -80,9 +118,30 @@ export function GroupPicker({ source, selected, onChange }: Props) {
                   {g.retention_days ? `${g.retention_days}d retention` : "never expires"}
                   {g.class && g.class !== "STANDARD" ? ` · ${g.class.toLowerCase()}` : ""}
                 </span>
-              </span>
-            </label>
-          ))}
+              </button>
+              <button
+                onClick={() => toggleFav(g)}
+                title={isFav(g) ? "Remove from favorites" : "Add to favorites (shown first)"}
+                aria-label={isFav(g) ? `Unfavorite ${g.name}` : `Favorite ${g.name}`}
+                className={cn("mt-0.5 shrink-0", isFav(g) ? "text-warn" : "text-muted-foreground opacity-0 hover:text-foreground group-hover:opacity-100 focus:opacity-100")}
+              >
+                <Star className={cn("size-3.5", isFav(g) && "fill-current")} />
+              </button>
+            </div>
+          );
+          return (
+            <>
+              {favRows.length > 0 && (
+                <>
+                  <div className="px-3 pb-0.5 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Favorites</div>
+                  {favRows.map(row)}
+                  {rest.length > 0 && <div className="px-3 pb-0.5 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">All log groups</div>}
+                </>
+              )}
+              {rest.map(row)}
+            </>
+          );
+        })()}
         {!loading && state?.truncated && <p className="p-3 text-[11px] text-warn">Showing the first 1000; refine the search.</p>}
       </div>
     </div>

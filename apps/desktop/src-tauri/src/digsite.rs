@@ -245,8 +245,37 @@ pub async fn era_demo(sensitivity: Sens, seed: Option<u64>) -> Result<EraReport,
         .map_err(|e| CmdError::Internal(e.to_string()))?
 }
 
-/// The report as self-contained HTML (for export; the UI saves it via a download link).
+/// The report as self-contained HTML.
 #[tauri::command]
 pub fn era_report_html(report: EraReport) -> String {
     strata_eras::report::html(&report)
+}
+
+/// Write the report as self-contained HTML to the user's Downloads folder
+/// (home folder if there is none) and return the path. A new name is chosen
+/// instead of overwriting an existing file. The report holds no row values.
+#[tauri::command]
+pub fn era_report_save(report: EraReport) -> Result<String, CmdError> {
+    let dir = directories::UserDirs::new()
+        .and_then(|u| {
+            u.download_dir()
+                .map(std::path::Path::to_path_buf)
+                .or_else(|| Some(u.home_dir().to_path_buf()))
+        })
+        .ok_or_else(|| CmdError::Internal("cannot find a Downloads or home folder".into()))?;
+    let date: String = report
+        .generated_at
+        .chars()
+        .take(10)
+        .filter(|c| c.is_ascii_digit() || *c == '-')
+        .collect();
+    let mut path = dir.join(format!("strata-eras-{date}.html"));
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("strata-eras-{date}-{n}.html"));
+        n += 1;
+    }
+    std::fs::write(&path, strata_eras::report::html(&report))
+        .map_err(|e| CmdError::Internal(format!("could not write {}: {e}", path.display())))?;
+    Ok(path.display().to_string())
 }

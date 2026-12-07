@@ -164,6 +164,8 @@ export const erasApi = {
   report: (id: string) => invoke<EraReport>("era_report", { id }),
   demo: (sensitivity: Sensitivity, seed?: number) => invoke<EraReport>("era_demo", { sensitivity, seed }),
   html: (report: EraReport) => invoke<string>("era_report_html", { report }),
+  /** Writes the HTML report to the Downloads folder; returns the path. */
+  save: (report: EraReport) => invoke<string>("era_report_save", { report }),
   onProgress: (f: (p: ScanProgress) => void): Promise<UnlistenFn> =>
     listen<ScanProgress>("era-progress", (e) => f(e.payload)),
 };
