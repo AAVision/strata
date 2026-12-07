@@ -183,6 +183,8 @@ What to expect: 9 era-detectable defects (D1–D9; D10 partial writes and D11 or
 
 Please send me: both markdown files, and the stderr timing lines.
 
+**Scan speed (2026-12-07 change).** Sampling is now batched: about 8 queries per table where there were about 2,050, and two tables are scanned at once. Results should be identical. To compare, note the time of a scan of the same database before and after updating. Each table's notes end with `N queries`, which should now be tens, not thousands. If a table's notes say "batched sampling was refused", tell me the reason shown: that table fell back to the old (slow) path.
+
 ### 4.4a Séance (Phase 4): the biography of one row
 
 Run a Dig Site scan first (§4.4) so Séance can place the row in its eras, then:

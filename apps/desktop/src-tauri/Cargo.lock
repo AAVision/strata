@@ -4978,6 +4978,7 @@ name = "strata-eras"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "futures",
  "serde",
  "serde_json",
  "strata-core",

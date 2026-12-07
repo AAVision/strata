@@ -7,7 +7,7 @@
 //! repeated full scans.
 
 use strata_pg_connector::explain::{CostPolicy, estimate};
-use strata_pg_connector::{GuardedQuery, ReadOnlyPool, Row};
+use strata_pg_connector::{Bind, GuardedQuery, ReadOnlyPool, Row};
 use strata_profiler::schema::Table;
 
 use crate::ErasError;
@@ -34,6 +34,10 @@ pub fn ts_bind(us: i64) -> String {
 #[derive(Debug, Clone)]
 pub struct Sql {
     pub sample: String,
+    /// All sub-ranges of a batch in one statement: `$1`/`$2` are text arrays
+    /// of range bounds, `$3` the per-range limit. Each range is still an
+    /// index range scan returning the same rows as `sample`.
+    pub sample_batch: String,
     pub min: String,
     pub max: String,
     pub histogram: String,
@@ -57,6 +61,15 @@ fn axis_filter(axis: &Axis) -> String {
     }
 }
 
+/// SQL type the range bounds are cast to (matches `axis_filter`).
+fn axis_cast(axis: &Axis) -> &'static str {
+    match axis.kind {
+        AxisKind::Timestamp => "timestamptz",
+        AxisKind::Uuidv7 => "uuid",
+        AxisKind::Serial => "bigint",
+    }
+}
+
 fn value_select(spec: &ColumnSpec) -> String {
     let c = ident(&spec.name);
     match spec.kind {
@@ -71,11 +84,20 @@ pub fn build_sql(schema: &str, table: &str, axis: &Axis, specs: &[ColumnSpec]) -
     let ac = ident(&axis.column);
     let mut cols = vec![format!("{} AS __axis", axis_select(axis))];
     cols.extend(specs.iter().map(value_select));
+    let cast = axis_cast(axis);
     Sql {
         sample: format!(
             "SELECT {} FROM {rel} WHERE {} ORDER BY {ac} LIMIT $3",
             cols.join(", "),
             axis_filter(axis)
+        ),
+        sample_batch: format!(
+            "SELECT r.i::bigint AS __i, s.* \
+             FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS r(lo, hi, i) \
+             CROSS JOIN LATERAL (SELECT {} FROM {rel} \
+               WHERE {ac} >= r.lo::{cast} AND {ac} < r.hi::{cast} ORDER BY {ac} LIMIT $3) s \
+             ORDER BY r.i, s.__axis",
+            cols.join(", ")
         ),
         min: format!(
             "SELECT {} AS v FROM {rel} WHERE {ac} IS NOT NULL ORDER BY {ac} ASC LIMIT 1",
@@ -139,6 +161,8 @@ pub struct PgTableSource<'p> {
     row_estimate: f64,
     policy: CostPolicy,
     cost_checked: bool,
+    /// Batched sampling failed once (reason); later batches use one query per range.
+    pub batch_fallback: Option<String>,
     pub queries: u64,
 }
 
@@ -171,8 +195,117 @@ impl<'p> PgTableSource<'p> {
             row_estimate: t.row_estimate,
             policy,
             cost_checked: false,
+            batch_fallback: None,
             queries: 0,
         }
+    }
+
+    /// Range bound as text, cast in SQL to the axis type.
+    fn bound_text(&self, v: i64, upper: bool) -> String {
+        match self.axis.kind {
+            AxisKind::Timestamp => ts_bind(v),
+            AxisKind::Uuidv7 => {
+                let ms = v.div_euclid(1000) + i64::from(upper && v.rem_euclid(1000) != 0);
+                uuidv7_lower_bound(ms)
+            }
+            AxisKind::Serial => v.to_string(),
+        }
+    }
+
+    fn decode(&self, r: &strata_pg_connector::PgRow, base: usize) -> Option<SampleRow> {
+        let axis = match self.axis.kind {
+            AxisKind::Uuidv7 => r
+                .try_get::<String, _>(base)
+                .ok()
+                .and_then(|s| uuidv7_millis(&s))
+                .map(|m| m * 1000),
+            _ => r.try_get::<i64, _>(base).ok(),
+        }?;
+        let values = (0..self.specs.len())
+            .map(|i| r.try_get::<Option<String>, _>(base + 1 + i).ok().flatten())
+            .collect();
+        Some(SampleRow { axis, values })
+    }
+
+    /// Cost guard: EXPLAIN one ordinary range query before the first fetch.
+    async fn check_cost(&mut self, lo: i64, hi: i64, n: usize) -> Result<(), ErasError> {
+        if self.cost_checked {
+            return Ok(());
+        }
+        let q = self
+            .binds(
+                GuardedQuery::new("eras.sample", self.sql.sample.clone())?,
+                lo,
+                hi,
+            )
+            .bind(n as i64);
+        let mut tx = self.pool.begin().await?;
+        let est = estimate(&mut tx, &q).await?;
+        tx.finish().await?;
+        self.policy.check(&est)?;
+        self.cost_checked = true;
+        Ok(())
+    }
+
+    async fn sample_batch_inner(
+        &mut self,
+        ranges: &[(i64, i64)],
+        n: usize,
+    ) -> Result<Vec<Vec<SampleRow>>, ErasError> {
+        let Some(&(lo0, hi0)) = ranges.first() else {
+            return Ok(Vec::new());
+        };
+        self.check_cost(lo0, hi0, n).await?;
+        if self.batch_fallback.is_none() {
+            let los: Vec<String> = ranges
+                .iter()
+                .map(|&(lo, _)| self.bound_text(lo, false))
+                .collect();
+            let his: Vec<String> = ranges
+                .iter()
+                .map(|&(_, hi)| self.bound_text(hi, true))
+                .collect();
+            let q = GuardedQuery::new("eras.sample_batch", self.sql.sample_batch.clone())?
+                .bind(Bind::TextArray(los))
+                .bind(Bind::TextArray(his))
+                .bind(n as i64);
+            let attempt = async {
+                let mut tx = self.pool.begin().await?;
+                let rows = tx.fetch_all(&q).await?;
+                tx.finish().await?;
+                Ok::<_, ErasError>(rows)
+            }
+            .await;
+            match attempt {
+                Ok(rows) => {
+                    self.queries += 1;
+                    let mut out: Vec<Vec<SampleRow>> = vec![Vec::new(); ranges.len()];
+                    for r in &rows {
+                        let Ok(i) = r.try_get::<i64, _>(0) else {
+                            continue;
+                        };
+                        let Some(slot) = usize::try_from(i - 1).ok().and_then(|i| out.get_mut(i))
+                        else {
+                            continue;
+                        };
+                        if let Some(row) = self.decode(r, 1) {
+                            slot.push(row);
+                        }
+                    }
+                    return Ok(out);
+                }
+                Err(ErasError::Cancelled) => return Err(ErasError::Cancelled),
+                Err(e) => {
+                    // Never fail a scan over the optimisation: fall back to one query per range.
+                    self.batch_fallback = Some(e.to_string());
+                }
+            }
+        }
+        let mut out = Vec::with_capacity(ranges.len());
+        for &(lo, hi) in ranges {
+            out.push(self.sample_inner(lo, hi, n).await?);
+        }
+        Ok(out)
     }
 
     fn binds(&self, q: GuardedQuery, lo: i64, hi: i64) -> GuardedQuery {
@@ -283,32 +416,12 @@ impl<'p> PgTableSource<'p> {
                 hi,
             )
             .bind(n as i64);
+        self.check_cost(lo, hi, n).await?;
         let mut tx = self.pool.begin().await?;
-        if !self.cost_checked {
-            let est = estimate(&mut tx, &q).await?;
-            self.policy.check(&est)?;
-            self.cost_checked = true;
-        }
         let rows = tx.fetch_all(&q).await?;
         tx.finish().await?;
         self.queries += 1;
-        let mut out = Vec::with_capacity(rows.len());
-        for r in rows {
-            let axis = match self.axis.kind {
-                AxisKind::Uuidv7 => r
-                    .try_get::<String, _>(0)
-                    .ok()
-                    .and_then(|s| uuidv7_millis(&s))
-                    .map(|m| m * 1000),
-                _ => r.try_get::<i64, _>(0).ok(),
-            };
-            let Some(axis) = axis else { continue };
-            let values = (0..self.specs.len())
-                .map(|i| r.try_get::<Option<String>, _>(i + 1).ok().flatten())
-                .collect();
-            out.push(SampleRow { axis, values });
-        }
-        Ok(out)
+        Ok(rows.iter().filter_map(|r| self.decode(r, 0)).collect())
     }
 }
 
@@ -332,6 +445,14 @@ impl TableSource for PgTableSource<'_> {
         n: usize,
     ) -> BoxFut<'_, Result<Vec<SampleRow>, ErasError>> {
         Box::pin(self.sample_inner(lo, hi, n))
+    }
+
+    fn sample_many<'a>(
+        &'a mut self,
+        ranges: &'a [(i64, i64)],
+        n: usize,
+    ) -> BoxFut<'a, Result<Vec<Vec<SampleRow>>, ErasError>> {
+        Box::pin(self.sample_batch_inner(ranges, n))
     }
 }
 
@@ -406,7 +527,7 @@ mod tests {
             axis(AxisKind::Serial, "id"),
         ] {
             let s = build_sql("shop", "orders", &a, &specs);
-            for sql in [&s.sample, &s.min, &s.max, &s.histogram] {
+            for sql in [&s.sample, &s.sample_batch, &s.min, &s.max, &s.histogram] {
                 let q =
                     GuardedQuery::new("t", sql.clone()).unwrap_or_else(|e| panic!("{sql}: {e}"));
                 q.explain().unwrap_or_else(|e| panic!("explain {sql}: {e}"));

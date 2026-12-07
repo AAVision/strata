@@ -40,7 +40,27 @@ pub trait TableSource: Send {
     fn plan(&mut self, target: usize) -> BoxFut<'_, Result<Plan, ErasError>>;
     /// The first `n` rows with `lo <= axis < hi`, in axis order.
     fn sample(&mut self, lo: i64, hi: i64, n: usize) -> BoxFut<'_, Result<Vec<Row>, ErasError>>;
+    /// [`TableSource::sample`] for many ranges at once: element `i` holds the
+    /// rows of `ranges[i]`, exactly as `sample` would return them. Sources
+    /// with a per-call cost (a database round trip) override this to fetch
+    /// all ranges in one call.
+    fn sample_many<'a>(
+        &'a mut self,
+        ranges: &'a [(i64, i64)],
+        n: usize,
+    ) -> BoxFut<'a, Result<Vec<Vec<Row>>, ErasError>> {
+        Box::pin(async move {
+            let mut out = Vec::with_capacity(ranges.len());
+            for &(lo, hi) in ranges {
+                out.push(self.sample(lo, hi, n).await?);
+            }
+            Ok(out)
+        })
+    }
 }
+
+/// Sub-ranges fetched per batched call (32 windows × 8 sub-ranges by default).
+pub const RANGES_PER_BATCH: usize = 256;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScanOptions {
@@ -125,25 +145,43 @@ pub async fn scan_table(
     let per_sub = rows_per.div_ceil(opts.sub_ranges.max(1));
     let n_windows = plan.bounds.len() - 1;
     let mut summaries = Vec::with_capacity(n_windows);
-    for (i, pair) in plan.bounds.windows(2).enumerate() {
+    // Windows are sampled in batches: every sub-range of up to
+    // RANGES_PER_BATCH / sub_ranges windows in one `sample_many` call (one
+    // database round trip instead of one per sub-range). Same rows, same order.
+    let windows: Vec<(i64, i64)> = plan.bounds.windows(2).map(|p| (p[0], p[1])).collect();
+    let per_window_subs: Vec<Vec<(i64, i64)>> = windows
+        .iter()
+        .map(|&(lo, hi)| sub_ranges(lo, hi, opts.sub_ranges))
+        .collect();
+    let windows_per_batch = (RANGES_PER_BATCH / opts.sub_ranges.max(1)).max(1);
+    let mut done = 0;
+    for chunk in (0..n_windows).collect::<Vec<_>>().chunks(windows_per_batch) {
         if cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
             return Err(ErasError::Cancelled);
         }
-        let (lo, hi) = (pair[0], pair[1]);
-        let mut rows: Vec<Row> = Vec::with_capacity(rows_per);
-        for (a, b) in sub_ranges(lo, hi, opts.sub_ranges) {
-            rows.extend(src.sample(a, b, per_sub).await?);
-        }
-        summaries.push(summarize_window(
-            lo,
-            hi,
-            &specs,
-            &rows,
-            hasher,
-            opts.keep_labels,
-        ));
-        if let Some(p) = progress {
-            p(i + 1, n_windows);
+        let ranges: Vec<(i64, i64)> = chunk
+            .iter()
+            .flat_map(|&w| per_window_subs[w].iter().copied())
+            .collect();
+        let mut fetched = src.sample_many(&ranges, per_sub).await?.into_iter();
+        for &w in chunk {
+            let (lo, hi) = windows[w];
+            let mut rows: Vec<Row> = Vec::with_capacity(rows_per);
+            for _ in &per_window_subs[w] {
+                rows.extend(fetched.next().unwrap_or_default());
+            }
+            summaries.push(summarize_window(
+                lo,
+                hi,
+                &specs,
+                &rows,
+                hasher,
+                opts.keep_labels,
+            ));
+            done += 1;
+            if let Some(p) = progress {
+                p(done, n_windows);
+            }
         }
     }
     let mut t = analyze(
